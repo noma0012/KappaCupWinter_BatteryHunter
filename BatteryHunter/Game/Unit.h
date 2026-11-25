@@ -179,6 +179,16 @@ private:
 
 #pragma endregion
 
+#pragma region 修理
+
+	//修理対象検索
+	void SearchRepairTarget();
+
+	//修理処理
+	void Repair();
+
+#pragma endregion
+
 private:
 	///--------------------
 	///　　　　種類
@@ -217,6 +227,8 @@ private:
 	Status status = Status::Normal;
 	//性能
 	const UnitParam* param = nullptr;
+	//修理タイプ
+	RepairType repairType=RepairType::None;
 
 	///--------------------
 	///　　  タイマー
@@ -232,6 +244,8 @@ private:
 	float stopTimer = 0.0f;
 	//検索
 	float searchTimer = 0.0f;
+	//修理
+	float repairTimer = 0.0f;
 
 	///--------------------
 	///　　   充電

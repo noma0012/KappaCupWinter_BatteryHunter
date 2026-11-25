@@ -36,11 +36,21 @@ enum class Type { //種類
 };
 //状態
 enum class Status {
-	Normal,     //通常
-	SelfRepair, //自己修復中
-	Stop,       //機能停止
-	Charging,   //充電中
-	Repairing,  //修理中
+	Normal,       //通常
+	SelfRepair,   //自己修復中
+	Stop,         //機能停止
+	Charging,     //充電中(発電機)
+	ChargingUnit, //充電中(味方)
+	Repairing,    //修理中(実行側)
+	RepairingUnit //修理中(対象)
+};
+//修理タイプ
+enum class RepairType
+{
+	None,          //対象なし
+	StopUnit,      //機能停止ユニット
+	SelfRepairUnit,//自己修復ユニット
+	Generator      //発電機
 };
 
 ///━━━━━━━━━━

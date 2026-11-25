@@ -45,7 +45,13 @@ void Game::InitSky()
 	//━━━━━━━━━━━━━━━━━━━━━━
 	// ディレクションライト無効化
 	// 強い影や太陽光を消す
+	// Y軸を-1にすると全体が設定した色に変わる
 	//━━━━━━━━━━━━━━━━━━━━━━
+	//g_renderingEngine->SetDirectionLight(
+	//	0,			 //ライト番号
+	//	Vector3{0.0f,-1.0f,0.0f},  //方向
+	//	Vector3{0.5f,0.5f,0.5f}   //色(0で無効)
+	//);
 	g_renderingEngine->SetDirectionLight(
 		0,			 //ライト番号
 		g_vec3Zero,  //方向

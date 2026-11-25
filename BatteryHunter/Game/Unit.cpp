@@ -135,19 +135,31 @@ void Unit::Update()
 	switch (status)
 	{
 	case Status::Normal:
+		//通常
 		UpdateNormal();
 		break;
 	case Status::SelfRepair:
+		//自己修復
 		SelfRepair();
 		break;
 	case Status::Stop:
+		//機能停止
 		UpdateStop();
 		break;
 	case Status::Charging:
-		//発電機で充電
+		//発電機充電中
 		ChargeGenerator();
 		break;
+	case Status::ChargingUnit:
+		//充電中ユニット
+		//この状態時は全行動停止
+		break;
 	case Status::Repairing:
+		//修理中ユニット
+		Repair();
+		break;
+	case Status::RepairingUnit:
+		//修理中のため何もしない
 		break;
 	}
 
@@ -291,7 +303,7 @@ void Unit::Move() {
 		}
 		break;
 	case Type::Repair:
-		Patrol();
+		SearchRepairTarget();
 		break;
 	}
 }
@@ -731,6 +743,178 @@ void Unit::ChargeGenerator()
 
 #pragma region 修理
 
+//修理対象検索処理
+void Unit::SearchRepairTarget()
+{
+	//すでに対象がいる場合
+	if (target != nullptr) { return; }
+	//発電機停止
+	if (generator->IsStop())
+	{
+		repairType = RepairType::Generator;
+		status = Status::Repairing;
+		return;
+	}
+	//機能停止・自己修復ユニット検索
+	for (auto unit : unitManager->GetUnits())
+	{
+		//自分自身を除外
+		if (unit == this) { continue; }
+		//修理中のユニットは対象外
+		if (unit->GetStatus() == Status::RepairingUnit) { continue; }
+		//機能停止ユニット検索
+		if (unit->GetStatus() == Status::Stop)
+		{
+			target = unit;
+			repairType = RepairType::StopUnit;
+			target->status = Status::RepairingUnit;
+			status = Status::Repairing;
+			return;
+		}
+		//自己修復ユニット検索
+		if (unit->GetStatus() == Status::SelfRepair)
+		{
+			target = unit;
+			repairType = RepairType::SelfRepairUnit;
+			target->status = Status::RepairingUnit;
+			status = Status::Repairing;
+			return;
+		}
+	}
+
+	//対象なし
+	Patrol();
+}
+
+//修理処理
+void Unit::Repair()
+{
+	//対象なし
+	if (target == nullptr &&
+		repairType != RepairType::Generator)
+	{
+		repairType =
+			RepairType::None;
+
+		repairTimer = 0.0f;
+
+		status =
+			Status::Normal;
+
+		return;
+	}
+
+	//--------------------------------------------------
+	// 修理時間設定
+	//--------------------------------------------------
+
+	float repairTime = 10.0f;
+
+	switch (repairType)
+	{
+	case RepairType::StopUnit:
+
+		repairTime = 10.0f;
+
+		break;
+
+	case RepairType::SelfRepairUnit:
+
+		repairTime = 15.0f;
+
+		break;
+
+	case RepairType::Generator:
+
+		repairTime = 10.0f;
+
+		break;
+	}
+
+	//対象へ移動
+	Vector3 targetPos;
+	float repairRange = 150.0f;
+	switch (repairType)
+	{
+	case RepairType::Generator:
+		targetPos = generator->GetPosition();
+		repairRange = 200.0f;
+		break;
+	default:
+		targetPos = target->GetPosition();
+		break;
+	}
+	Vector3 dir = targetPos - position;
+	float dist = dir.Length();
+
+	if (dist > repairRange)
+	{
+		dir.Normalize();
+		MoveDirection(dir);
+		return;
+	}
+
+
+	//修理タイマー
+	repairTimer +=
+		g_gameTime->GetFrameDeltaTime();
+
+	if (repairTimer < repairTime)
+	{
+		return;
+	}
+
+	//--------------------------------------------------
+	// 修理完了
+	//--------------------------------------------------
+
+	repairTimer = 0.0f;
+
+	switch (repairType)
+	{
+	case RepairType::StopUnit:
+
+		target->battery = 20.0f;
+
+		target->status =
+			Status::Normal;
+
+		break;
+
+	case RepairType::SelfRepairUnit:
+
+		target->hp +=
+			target->param->hp / 2;
+
+		if (
+			target->hp >
+			target->param->hp
+			)
+		{
+			target->hp =
+				target->param->hp;
+		}
+
+		target->status =
+			Status::Normal;
+
+		break;
+
+	case RepairType::Generator:
+
+		generator->RestartGenerator();
+
+		break;
+	}
+
+	target = nullptr;
+
+	repairType =
+		RepairType::None;
+
+	status =
+		Status::Normal;
+}
 
 #pragma endregion
 

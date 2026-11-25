@@ -23,7 +23,7 @@ public:
 		return state;
 	}
 	//停止判定
-	bool IsStopped()const
+	bool IsStop()const
 	{
 		return state == GeneratorState::Stopped;
 	}
