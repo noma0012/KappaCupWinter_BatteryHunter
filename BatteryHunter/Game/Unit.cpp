@@ -23,12 +23,7 @@ Unit::~Unit()
 #pragma region 初期化
 
 //初期設定
-void Unit::SetUp(
-	Type type,
-	float x,
-	float y,
-	float z
-)
+void Unit::SetUp(Type type,float x,float y,float z)
 {
 	//種類設定
 	this->type = type;
@@ -36,54 +31,13 @@ void Unit::SetUp(
 	//初期座標設定
 	position = { x,y,z };
 
-	//関連オブジェクト取得
-	FindObjects();
-
-	//モデル初期化
-	InitModel();
+	player = FindGO<Player>("player");
+	ui = FindGO<UI>("ui");
+	unitManager = FindGO<UnitManager>("unitManager");
+	generator = FindGO<Generator>("generator");
 
 	//性能設定
 	InitParameter();
-
-	//モデルへ位置反映
-	modelRender.SetPosition(position);
-	modelRender.Update();
-
-	StopModel.SetPosition(position);
-	StopModel.Update();
-}
-
-//モデル初期化
-void Unit::InitModel()
-{
-	switch (type)
-	{
-	case Type::Basic:
-		//通常モデル
-		modelRender.Init("Assets/modelData/Unit/Unit_Normal.tkm");
-		//停止モデル
-		StopModel.Init("Assets/modelData/Unit/Stop_Unit_Normal.tkm");
-		break;
-	case Type::Charger:
-		//充電ユニット専用モデル(0～5)
-		batteryPack[0].Init("Assets/modelData/Unit/Unit_charge_pack_0.tkm");
-		batteryPack[1].Init("Assets/modelData/Unit/Unit_charge_pack_1.tkm");
-		batteryPack[2].Init("Assets/modelData/Unit/Unit_charge_pack_2.tkm");
-		batteryPack[3].Init("Assets/modelData/Unit/Unit_charge_pack_3.tkm");
-		batteryPack[4].Init("Assets/modelData/Unit/Unit_charge_pack_4.tkm");
-		batteryPack[5].Init("Assets/modelData/Unit/Unit_charge_pack_5.tkm");
-		break;
-	case Type::Repair:
-		//修理ユニット
-		modelRender.Init("Assets/modelData/Unit/Unit_repair.tkm");
-		StopModel.Init("Assets/modelData/Unit/Stop_Unit_repair.tkm");
-		break;
-	case Type::Boss:
-		//ボスユニット
-		modelRender.Init("Assets/modelData/Unit/Unit_Boss.tkm");
-		StopModel.Init("Assets/modelData/Unit/Stop_Unit_Boss.tkm");
-		break;
-	}
 }
 //性能初期化
 void Unit::InitParameter()
@@ -99,18 +53,23 @@ void Unit::InitParameter()
 
 	//初期バッテリー
 	battery = param->battery;
-}
-//参照取得
-void Unit::FindObjects()
-{
-	//プレイヤー
-	if (player == nullptr) { player = FindGO<Player>("player"); }
-	//UI
-	if (ui == nullptr) { ui = FindGO<UI>("ui"); }
-	//ユニット管理
-	if (unitManager == nullptr) { unitManager = FindGO<UnitManager>("unitManager"); }
-	//発電機
-	if (generator == nullptr) { generator = FindGO<Generator>("generator"); }
+
+	//当たり判定半径
+	switch (type)
+	{
+	case Type::Basic:
+		radius = 30.0f;
+		break;
+	case Type::Charger:
+		radius = 35.0f;
+		break;
+	case Type::Repair:
+		radius = 35.0f;
+		break;
+	case Type::Boss:
+		radius = 150.0f;
+		break;
+	}
 }
 
 #pragma endregion
@@ -119,8 +78,10 @@ void Unit::FindObjects()
 //更新処理
 void Unit::Update()
 {
-	//参照再取得
-	FindObjects();
+	if(player==nullptr){ player = FindGO<Player>("player"); }
+	if(generator==nullptr){ generator = FindGO<Generator>("generator"); }
+	if(ui==nullptr){ ui = FindGO<UI>("ui"); }
+	if(unitManager==nullptr){ unitManager = FindGO<UnitManager>("unitManager"); }
 
 	//重力処理
 	UpdateGravity();
@@ -166,9 +127,6 @@ void Unit::Update()
 	//押し出し処理
 	PushPlayer();
 	PushUnit();
-
-	//モデル更新
-	UpdateModel();
 }
 //通常状態更新
 void Unit::UpdateNormal()
@@ -189,14 +147,40 @@ void Unit::UpdateNormal()
 	if (battery <= 0.0f)
 	{
 		battery = 0.0f;
-
 		status = Status::Stop;
 	}
 }
 
+//機能停止状態更新
 void Unit::UpdateStop()
 {
+	//停止タイマー
+	stopTimer += g_gameTime->GetFrameDeltaTime();
 
+	//60秒経過
+	if (stopTimer < 60.0f) { return; }
+	//バッテリードロップ
+	auto batteryManager = FindGO<BatteryManager>("batteryManager");
+
+	if (batteryManager != nullptr)
+	{
+		//ボス以外
+		if (type != Type::Boss)
+		{
+			batteryManager->SpawnBattery(BatteryType::normal,position, rotation);
+		}
+		else
+		{
+			batteryManager->SpawnBattery(BatteryType::core, position, rotation);
+		}
+	}
+
+
+	//ユニット削除
+	if (unitManager != nullptr)
+	{
+		unitManager->RemoveUnit(this);
+	}
 }
 
 //重力処理
@@ -211,29 +195,6 @@ void Unit::UpdateGravity()
 	{
 		//落下
 		position.y -= 5.0f;
-	}
-}
-//モデル更新
-void Unit::UpdateModel()
-{
-	//通常モデル
-	modelRender.SetPosition(position);
-	modelRender.SetRotation(rotation);
-
-	//停止モデル
-	StopModel.SetPosition(position);
-	StopModel.SetRotation(rotation);
-
-	//モデル更新
-	modelRender.Update();
-	StopModel.Update();
-
-	//充電ユニット
-	if (type == Type::Charger)
-	{
-		batteryPack[batteryLevel].SetPosition(position);
-		batteryPack[batteryLevel].SetRotation(rotation);
-		batteryPack[batteryLevel].Update();
 	}
 }
 
@@ -303,7 +264,16 @@ void Unit::Move() {
 		}
 		break;
 	case Type::Repair:
-		SearchRepairTarget();
+		searchTimer += g_gameTime->GetFrameDeltaTime();
+		if (searchTimer >= 0.5f)
+		{
+			SearchRepairTarget();
+			searchTimer = 0.0f;
+		}
+		else
+		{
+			Patrol();
+		}
 		break;
 	}
 }
@@ -387,8 +357,10 @@ void Unit::MoveDirection(const Vector3& dir)
 
 				if (distSq < limit * limit)
 				{
-					float dist =
-						sqrtf(distSq);
+					//ボスは壁扱い
+					if (other->IsBoss()) { return; }
+
+					float dist = sqrtf(distSq);
 
 					if (dist > 0.0001f)
 					{
@@ -478,6 +450,8 @@ void Unit::Escape()
 
 //プレイヤー押し出し処理
 void Unit::PushPlayer() {
+	//ボスは押し出されない
+	if (IsBoss()) { return; }
 	//プレイヤーが存在しない場合は終了
 	if (player == nullptr) { return; }
 	//プレイヤーとの距離ベクトル
@@ -508,11 +482,13 @@ void Unit::PushPlayer() {
 //ユニット押し出し処理
 void Unit::PushUnit()
 {
+	//ボス自身は動かない
+	if (IsBoss()) { return; }
 	//ユニット管理クラスが存在しない場合
 	if (unitManager == nullptr) { return; }
 
 	//近くのユニットのみ取得( 例：検索範囲 = 200.0f )
-	auto nearUnits = unitManager->GetNearUnits(position, 200.0f);
+	auto nearUnits = unitManager->GetNearUnits(position, 80.0f);
 	//近距離ユニットのみ処理
 	for (auto other : nearUnits)
 	{
@@ -535,9 +511,18 @@ void Unit::PushUnit()
 				diff /= dist;
 				//押し出し量
 				float push = (limit - dist) * 0.5f;
-				//お互い半分ずつ押し出す
-				position += diff * push;
-				other->position -= diff * push;
+
+				//対象がボスの場合
+				if (other->IsBoss())
+				{
+					position += diff * push;
+				}
+				else
+				{
+					//お互い半分ずつ押し出す
+					position += diff * push;
+					other->position -= diff * push;
+				}
 			}
 		}
 	}
@@ -590,7 +575,23 @@ void Unit::TakeDamage(int damage)
 	Vector3 popupPos = position;
 
 	//頭上へ表示
-	popupPos.y += 100.0f;
+	//種類ごとに表示位置変更
+	switch (type)
+	{
+	case Type::Basic:
+		popupPos.y += 100.0f;
+		break;
+	case Type::Charger:
+		popupPos.y += 120.0f;
+		break;
+	case Type::Repair:
+		popupPos.y += 120.0f;
+		break;
+	case Type::Boss:
+		popupPos.y += 300.0f;
+		break;
+	}
+
 
 	ui->CreateDamagePopup(
 		damage,
@@ -606,11 +607,28 @@ void Unit::SelfRepair()
 	{
 		selfRepairTimer = 0.0f;
 
+		int Heal = 5;
+		//HP回復量
+		switch (type)
+		{
+		case Type::Basic:
+			Heal = 10;
+			break;
+		case Type::Charger:
+			Heal = 5;
+			break;
+		case Type::Repair:
+			Heal = 5;
+			break;
+		case Type::Boss:
+			Heal = 100;
+			break;
+		}
 		//HP回復
-		hp += 5;
+		hp += Heal;
 
 		//バッテリー消費
-		battery -= 0.5f;
+		battery -= param->selfRepairBatteryCost;
 	}
 
 	//バッテリー切れ
@@ -620,9 +638,9 @@ void Unit::SelfRepair()
 		return;
 	}
 	//修復完了
-	if (hp >= 100)
+	if (hp >= param->hp)
 	{
-		hp = 100;
+		hp = param->hp;
 		status = Status::Normal;
 	}
 }
@@ -701,9 +719,9 @@ void Unit::Charge()
 	//自身の電力消費
 	battery -= chargeAmount;
 	//対象バッテリー上限
-	if (target->battery > 100.0f)
+	if (target->battery > param->battery)
 	{
-		target->battery = 100.0f;
+		target->battery = param->battery;
 	}
 	//自身の下限
 	if (battery < 0.0f)
@@ -727,6 +745,10 @@ void Unit::Charge()
 //発電機充電処理
 void Unit::ChargeGenerator()
 {
+	//発電機停止中
+	if (GeneratorState::Stopped == 
+		generator->GetState()) { return; }
+
 	//充電
 	battery += 10.0f * g_gameTime->GetFrameDeltaTime();
 
@@ -793,13 +815,11 @@ void Unit::Repair()
 	if (target == nullptr &&
 		repairType != RepairType::Generator)
 	{
-		repairType =
-			RepairType::None;
+		repairType =RepairType::None;
 
 		repairTimer = 0.0f;
 
-		status =
-			Status::Normal;
+		status =Status::Normal;
 
 		return;
 	}
@@ -856,13 +876,9 @@ void Unit::Repair()
 
 
 	//修理タイマー
-	repairTimer +=
-		g_gameTime->GetFrameDeltaTime();
+	repairTimer += g_gameTime->GetFrameDeltaTime();
 
-	if (repairTimer < repairTime)
-	{
-		return;
-	}
+	if (repairTimer < repairTime){ return; }
 
 	//--------------------------------------------------
 	// 修理完了
@@ -876,27 +892,20 @@ void Unit::Repair()
 
 		target->battery = 20.0f;
 
-		target->status =
-			Status::Normal;
+		target->status = Status::Normal;
 
 		break;
 
 	case RepairType::SelfRepairUnit:
 
-		target->hp +=
-			target->param->hp / 2;
+		target->hp += target->param->hp / 2;
 
-		if (
-			target->hp >
-			target->param->hp
-			)
+		if (target->hp >target->param->hp)
 		{
-			target->hp =
-				target->param->hp;
+			target->hp = target->param->hp;
 		}
 
-		target->status =
-			Status::Normal;
+		target->status = Status::Normal;
 
 		break;
 
@@ -914,34 +923,6 @@ void Unit::Repair()
 
 	status =
 		Status::Normal;
-}
-
-#pragma endregion
-
-#pragma region 描画
-
-//描画処理
-void Unit::Render(RenderContext& rc)
-{
-	//充電ユニット以外
-	if (type != Type::Charger)
-	{
-		//機能停止モデル
-		if (status == Status::Stop)
-		{
-			StopModel.Draw(rc);
-		}
-		//通常モデル
-		else
-		{
-			modelRender.Draw(rc);
-		}
-	}
-	//充電ユニットのみ描画
-	else
-	{
-		batteryPack[batteryLevel].Draw(rc);
-	}
 }
 
 #pragma endregion

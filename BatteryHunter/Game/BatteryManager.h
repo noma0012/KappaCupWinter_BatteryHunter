@@ -1,5 +1,11 @@
 #pragma once
-
+//バッテリー種類
+enum class BatteryType
+{
+	normal,
+	core,
+	Max
+};
 class BatteryItem;
 
 class BatteryManager :public IGameObject
@@ -10,6 +16,7 @@ public:
 
 	//バッテリー出現
 	void SpawnBattery(
+		const BatteryType& type,
 		const Vector3& pos,
 		const Quaternion& rot
 	);

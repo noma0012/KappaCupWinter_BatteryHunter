@@ -154,6 +154,9 @@ void UI::CreateHealPopup(int Heal, const Vector3& pos)
 //描画管理
 void UI::Render(RenderContext& rc)
 {
+    // ダメージポップ描画
+    m_textPopupManager.Draw(rc);
+
     frame[Time_frame].Draw(rc);
     frame[Background_frame].Draw(rc);
 
@@ -170,7 +173,4 @@ void UI::Render(RenderContext& rc)
     frame[Gauge_frame].Draw(rc);
 
     for (int i = 0; i < 3; i++) { Line[i].Draw(rc); }
-
-    // Popup描画
-    m_textPopupManager.Draw(rc);
 }

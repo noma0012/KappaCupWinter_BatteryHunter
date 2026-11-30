@@ -15,7 +15,7 @@ BatteryManager::~BatteryManager()
 {
 
 }
-void BatteryManager::SpawnBattery(const Vector3& pos, const Quaternion& rot)
+void BatteryManager::SpawnBattery(const BatteryType& type, const Vector3& pos, const Quaternion& rot)
 {
 	for (auto item : m_pool)
 	{
@@ -23,6 +23,7 @@ void BatteryManager::SpawnBattery(const Vector3& pos, const Quaternion& rot)
 		{
 			continue;
 		}
+		item->SetType(type);
 		item->SetPosition(pos);
 		item->SetRotation(rot);
 		item->SetActive(true);

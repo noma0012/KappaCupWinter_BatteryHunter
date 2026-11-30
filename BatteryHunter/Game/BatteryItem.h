@@ -1,4 +1,5 @@
 #pragma once
+#include "BatteryManager.h"
 
 class Player;
 class UI;
@@ -13,6 +14,7 @@ public:
 	void SetRotation(const Quaternion& rot);
 	void SetActive(bool flag);
 	bool IsActive() const { return m_isActive; }
+	void SetType(BatteryType type);
 private:
 	void Update();
 	void Render(RenderContext& rc);
@@ -25,6 +27,8 @@ private:
 	float radius = 30.0f;
 
 	bool m_isActive = false;
+
+	BatteryType batteryType=BatteryType::normal;
 
 	Player* player = nullptr;
 	UI* ui = nullptr;

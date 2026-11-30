@@ -6,13 +6,7 @@
 //バッテリーを管理するクラス
 BatteryItem::BatteryItem() 
 {
-
 	modelRender.SetRaytracingWorld(false);
-
-	//通常バッテリー読み込み
-	modelRender.Init("Assets/modelData/Battery/normal_battery.tkm");
-	//コアバッテリー読み込み
-	//modelRender.Init("Assets/modelData/Battery/core_battery.tkm");
 
 	player = FindGO<Player>("player");
 	ui = FindGO<UI>("ui");
@@ -52,14 +46,23 @@ void BatteryItem::Update()
 	//取得判定
 	if (distanceSq < limit * limit)
 	{
-		int Heal = 10;
-		//回復
-		player->AddBattery(Heal);
-		ui->CreateHealPopup(
-			Heal,
-			player->GetPosition()
-		);
-		
+		if (batteryType == BatteryType::normal)
+		{
+			//回復
+			player->AddBattery(10);
+			ui->CreateHealPopup(
+				10,
+				player->GetPosition()
+			);
+		}
+		else
+		{
+			//プレイヤーの電力容量(200%up)
+			player->m_playerBatteryMax = 200.0f;
+			//電力残量(+50)
+			player->m_playerBattery += 50.0f;
+			ui->CreateHealPopup(50, player->GetPosition());
+		}
 		//非表示化
 		SetActive(false);
 		return;
@@ -77,7 +80,27 @@ void BatteryItem::SetActive(bool flag)
 		modelRender.Update();
 	}
 }
+void BatteryItem::SetType(BatteryType type)
+{
+	batteryType = type;
+	//モデル設定
+	switch (batteryType)
+	{
+	case BatteryType::normal:
+		//通常バッテリー読み込み
+		modelRender.Init("Assets/modelData/Battery/normal_battery.tkm");
+		break;
+	case BatteryType::core:
+		//コアバッテリー読み込み
+		modelRender.Init("Assets/modelData/Battery/core_battery.tkm");
+		break;
+	}
+}
 void BatteryItem::Render(RenderContext& rc)
 {
+	if (!m_isActive)
+	{
+		return;
+	}
 	modelRender.Draw(rc);
 }

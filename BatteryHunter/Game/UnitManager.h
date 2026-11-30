@@ -100,6 +100,20 @@ public:
 	const UnitParam& GetParam(
 		Type type
 	)const;
+
+	//ユニットモデル読み込み
+	//基本ユニット
+	ModelRender basicModel;
+	ModelRender basicStopModel;
+	//充電ユニット
+	ModelRender chargerModel[6];
+	//修理ユニット
+	ModelRender repairModel;
+	ModelRender repairStopModel;
+	//ボスユニット
+	ModelRender bossModel;
+	ModelRender bossStopModel;
+	Unit* bossUnit = nullptr;
 private:
 	//ユニット一覧
 	std::vector<Unit*>m_units;

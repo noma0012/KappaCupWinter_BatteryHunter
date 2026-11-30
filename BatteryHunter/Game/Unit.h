@@ -85,16 +85,25 @@ public:
 	{
 		return battery;
 	}
+	/// <summary>
+	/// 回転取得
+	/// </summary>
+	Quaternion GetRotation()const
+	{
+		return rotation;
+	}
+	/// <summary>
+	/// バッテリーレベル取得
+	/// </summary>
+	int GetBatteryLevel()const
+	{
+		return batteryLevel;
+	}
 private:
 #pragma region 初期化
-	//モデル初期化
-	void InitModel();
 
 	//性能初期化
 	void InitParameter();
-
-	//参照取得
-	void FindObjects();
 
 #pragma endregion
 
@@ -102,9 +111,6 @@ private:
 
 	//更新処理
 	void Update();
-
-	//描画処理
-	void Render(RenderContext& rc);
 
 	//通常状態更新
 	void UpdateNormal();
@@ -114,9 +120,6 @@ private:
 
 	//重力処理
 	void UpdateGravity();
-
-	//モデル更新
-	void UpdateModel();
 
 #pragma endregion
 
@@ -160,6 +163,12 @@ private:
 
 	//自己修復
 	void SelfRepair();
+
+	//ボス判定
+	bool IsBoss()const
+	{
+		return type == Type::Boss;
+	}
 
 #pragma endregion
 
@@ -257,15 +266,11 @@ private:
 	Unit* target = nullptr;
 
 	///--------------------
-	///　　   モデル
+	///　　	 モデル
 	///--------------------
 
-	//通常モデル
-	ModelRender modelRender;
-	//停止モデル
-	ModelRender StopModel;
-	//充電ユニット専用モデル
-	ModelRender batteryPack[6];
+	//現在使用中モデル
+	ModelRender* model = nullptr;
 
 	///--------------------
 	///　　	　物理

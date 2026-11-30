@@ -99,6 +99,7 @@ bool Game::Start()
 		unitManager_Ins->SpawnUnit(Type::Charger, 1000.0f, 0.0f, -1000.0f);
 		unitManager_Ins->SpawnUnit(Type::Repair, -1000.0f, 0.0f, 1000.0f);
 	}
+	unitManager_Ins->SpawnUnit(Type::Boss, 0.0f, 0.0f, -3500.0f);
 
 	//弾管理オブジェクト作成
 	NewGO<BulletManager>(0, "bulletManager");
