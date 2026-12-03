@@ -27,11 +27,6 @@ public:
 	{
 		return state == GeneratorState::Stopped;
 	}
-	//修理判定
-	bool IsNeedRepair()const
-	{
-		return needRepair;
-	}
 	//座標取得
 	Vector3 GetPosition() const { return position; }
 	//停止ゲージ取得

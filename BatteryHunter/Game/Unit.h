@@ -99,6 +99,24 @@ public:
 	{
 		return batteryLevel;
 	}
+	/// <summary>
+	/// 対象設定
+	/// </summary>
+	void SetTarget(Unit* target)
+	{
+		this->target = target;
+	}
+	/// <summary>
+	/// 対象取得
+	/// </summary>
+	Unit* GetTarget()const
+	{
+		return target;
+	}
+	/// <summary>
+	/// 仕事設定
+	/// </summary>
+	void SetJob(JobType jobType);
 private:
 #pragma region 初期化
 
@@ -177,9 +195,6 @@ private:
 	//バックパック更新処理
 	void UpdateBatteryPack();
 
-	//充電対象検索
-	void SearchChargeTarget();
-
 	//充電処理
 	void Charge();
 
@@ -190,21 +205,12 @@ private:
 
 #pragma region 修理
 
-	//修理対象検索
-	void SearchRepairTarget();
-
 	//修理処理
 	void Repair();
 
 #pragma endregion
 
 private:
-	///--------------------
-	///　　　　種類
-	///--------------------
-	
-	Type type;
-
 	///--------------------
 	///　　　　基本
 	///--------------------
@@ -226,6 +232,8 @@ private:
 	///　　 ステータス
 	///--------------------
 	
+	//ユニット種類
+	Type type;
 	//保有体力
 	int hp = 100;
 	//保有バッテリー
@@ -236,8 +244,10 @@ private:
 	Status status = Status::Normal;
 	//性能
 	const UnitParam* param = nullptr;
-	//修理タイプ
-	RepairType repairType=RepairType::None;
+	//現在担当中の仕事
+	JobType currentJob = JobType::None;
+	//対象
+	Unit* target = nullptr;
 
 	///--------------------
 	///　　  タイマー
@@ -251,8 +261,6 @@ private:
 	float selfRepairTimer = 0.0f;
 	//停止
 	float stopTimer = 0.0f;
-	//検索
-	float searchTimer = 0.0f;
 	//修理
 	float repairTimer = 0.0f;
 
@@ -262,15 +270,6 @@ private:
 
 	//表示レベル
 	int batteryLevel = 5;
-	//充電対象
-	Unit* target = nullptr;
-
-	///--------------------
-	///　　	 モデル
-	///--------------------
-
-	//現在使用中モデル
-	ModelRender* model = nullptr;
 
 	///--------------------
 	///　　	　物理
@@ -286,5 +285,4 @@ private:
 	UI* ui;
 	UnitManager* unitManager = nullptr;
 	Generator* generator = nullptr;
-
 };

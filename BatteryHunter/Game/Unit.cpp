@@ -38,6 +38,12 @@ void Unit::SetUp(Type type,float x,float y,float z)
 
 	//性能設定
 	InitParameter();
+
+	//作業ユニットを待機登録
+	if (type == Type::Charger || type == Type::Repair)
+	{
+		unitManager->RegisterIdleUnit(this);
+	}
 }
 //性能初期化
 void Unit::InitParameter()
@@ -111,22 +117,14 @@ void Unit::Update()
 		//発電機充電中
 		ChargeGenerator();
 		break;
-	case Status::ChargingUnit:
-		//充電中ユニット
-		//この状態時は全行動停止
-		break;
 	case Status::Repairing:
-		//修理中ユニット
+		//修理中
 		Repair();
-		break;
-	case Status::RepairingUnit:
-		//修理中のため何もしない
 		break;
 	}
 
 	//押し出し処理
 	PushPlayer();
-	PushUnit();
 }
 //通常状態更新
 void Unit::UpdateNormal()
@@ -146,16 +144,24 @@ void Unit::UpdateNormal()
 	//バッテリー切れ
 	if (battery <= 0.0f)
 	{
+		//0%設定
 		battery = 0.0f;
+		//機能停止状態
 		status = Status::Stop;
+		//仕事依頼
+		unitManager->AddJob(JobType::StopUnit,this);
+		//担当解除
+		unitManager->WorkerStopped(this);
 	}
 }
-
 //機能停止状態更新
 void Unit::UpdateStop()
 {
 	//停止タイマー
 	stopTimer += g_gameTime->GetFrameDeltaTime();
+
+	//押し出し処理
+	PushUnit();
 
 	//60秒経過
 	if (stopTimer < 60.0f) { return; }
@@ -179,10 +185,10 @@ void Unit::UpdateStop()
 	//ユニット削除
 	if (unitManager != nullptr)
 	{
+		unitManager->WorkerStopped(this);
 		unitManager->RemoveUnit(this);
 	}
 }
-
 //重力処理
 void Unit::UpdateGravity()
 {
@@ -233,47 +239,35 @@ void Unit::Move() {
 		}
 		break;
 	case Type::Charger:
-		//自身の電力残量不足
+		//自分の電力不足
 		if (battery <= 20.0f)
 		{
 			Escape();
+			break;
 		}
-		else
+		//仕事優先
+		if (target != nullptr)
 		{
-			//対象検索
-			{
-				searchTimer += g_gameTime->GetFrameDeltaTime();
-
-				if (searchTimer >= 0.5f)
-				{
-
-					SearchChargeTarget();
-					searchTimer = 0.0f;
-				}
-			}
-
-			//対象あり
-			if (target != nullptr)
-			{
-				Charge();
-			}
-			else
-			{
-				Patrol();
-			}
-		}
-		break;
-	case Type::Repair:
-		searchTimer += g_gameTime->GetFrameDeltaTime();
-		if (searchTimer >= 0.5f)
-		{
-			SearchRepairTarget();
-			searchTimer = 0.0f;
+			Charge();
 		}
 		else
 		{
 			Patrol();
 		}
+
+		break;
+	case Type::Repair:
+
+		if (target != nullptr ||
+			currentJob == JobType::Generator)
+		{
+			status = Status::Repairing;
+		}
+		if (status == Status::Normal)
+		{
+			Patrol();
+		}
+
 		break;
 	}
 }
@@ -570,6 +564,10 @@ void Unit::TakeDamage(int damage)
 
 		//自己修復状態へ
 		status = Status::SelfRepair;
+		
+		//仕事依頼
+		unitManager->
+			AddJob(JobType::SelfRepairUnit,this);
 		return;
 	}
 	Vector3 popupPos = position;
@@ -635,6 +633,10 @@ void Unit::SelfRepair()
 	if (battery <= 0.0f) {
 		battery = 0.0f;
 		status = Status::Stop;
+		//仕事依頼
+		unitManager->AddJob(JobType::StopUnit, this);
+		//担当解除
+		unitManager->WorkerStopped(this);
 		return;
 	}
 	//修復完了
@@ -642,7 +644,18 @@ void Unit::SelfRepair()
 	{
 		hp = param->hp;
 		status = Status::Normal;
+		//自己修復ジョブ完了
+		unitManager->FinishJob(this, this);
+		//仕事解除
+		currentJob = JobType::None;
+		//対象解除
+		target = nullptr;
 	}
+}
+//仕事設定
+void Unit::SetJob(JobType jobType)
+{
+	currentJob = jobType;
 }
 
 #pragma endregion
@@ -668,39 +681,26 @@ void Unit::UpdateBatteryPack()
 	batteryLevel = level;
 }
 
-//充電対象検索
-void Unit::SearchChargeTarget()
-{
-	//初期化
-	target = nullptr;
-	//管理クラスなし
-	if (unitManager == nullptr) { return; }
-	float nearestDistSq = FLT_MAX;
-	//全ユニット検索
-	for (auto unit : unitManager->GetUnits())
-	{
-		//自分自身の除外
-		if (unit == this) { continue; }
-		//停止ユニットまたは電力残量20%以下
-		if (unit->GetStatus() == Status::Stop || unit->GetBattery() <= 20.0f)
-		{
-			Vector3 diff = unit->GetPosition() - position;
-			float distSq = diff.LengthSq();
-			if (distSq < nearestDistSq)
-			{
-				nearestDistSq = distSq;
-				target = unit;
-			}
-			continue;
-		}
-	}
-}
-
 //充電処理
 void Unit::Charge()
 {
 	//対象なし
 	if (target == nullptr) { return; }
+	if (target->param == nullptr)
+	{
+		target = nullptr;
+		currentJob = JobType::None;
+		status = Status::Normal;
+		unitManager->RegisterIdleUnit(this);
+		return;
+	}
+	//発電機停止中なら充電しない
+	if (GeneratorState::Stopped == 
+		generator->GetState())
+	{
+		return;
+	}
+
 	//方向計算
 	Vector3 dir = target->GetPosition() - position;
 	float dist = dir.Length();
@@ -731,13 +731,36 @@ void Unit::Charge()
 	//機能停止ユニットの再起動
 	if (target->GetStatus() == Status::Stop && target->battery >= 100.0f)
 	{
-		target->status = Status::Normal;
+		if (target->hp <= 0)
+		{
+			target->status = Status::SelfRepair;
+		}
+		else
+		{
+			target->status = Status::Normal;
+		}
 		target->stopTimer = 0.0f;
+		//仕事完了通知
+		unitManager->FinishJob(this, target);
+		//リセット
+		target = nullptr;
+		currentJob = JobType::None;
+		status = Status::Normal;
+		//待機登録
+		unitManager->RegisterIdleUnit(this);
+		return;
 	}
 	//充電完了
-	if (target->GetBattery() >= 100.0f)
+	if (target->GetBattery() >= target->param->battery)
 	{
+		//仕事完了通知
+		unitManager->FinishJob(this,target);
+		//リセット
 		target = nullptr;
+		currentJob = JobType::None;
+		status = Status::Normal;
+		//待機登録
+		unitManager->RegisterIdleUnit(this);
 	}
 
 }
@@ -765,62 +788,18 @@ void Unit::ChargeGenerator()
 
 #pragma region 修理
 
-//修理対象検索処理
-void Unit::SearchRepairTarget()
-{
-	//すでに対象がいる場合
-	if (target != nullptr) { return; }
-	//発電機停止
-	if (generator->IsStop())
-	{
-		repairType = RepairType::Generator;
-		status = Status::Repairing;
-		return;
-	}
-	//機能停止・自己修復ユニット検索
-	for (auto unit : unitManager->GetUnits())
-	{
-		//自分自身を除外
-		if (unit == this) { continue; }
-		//修理中のユニットは対象外
-		if (unit->GetStatus() == Status::RepairingUnit) { continue; }
-		//機能停止ユニット検索
-		if (unit->GetStatus() == Status::Stop)
-		{
-			target = unit;
-			repairType = RepairType::StopUnit;
-			target->status = Status::RepairingUnit;
-			status = Status::Repairing;
-			return;
-		}
-		//自己修復ユニット検索
-		if (unit->GetStatus() == Status::SelfRepair)
-		{
-			target = unit;
-			repairType = RepairType::SelfRepairUnit;
-			target->status = Status::RepairingUnit;
-			status = Status::Repairing;
-			return;
-		}
-	}
-
-	//対象なし
-	Patrol();
-}
-
 //修理処理
 void Unit::Repair()
 {
 	//対象なし
 	if (target == nullptr &&
-		repairType != RepairType::Generator)
+		currentJob != JobType::Generator)
 	{
-		repairType =RepairType::None;
-
-		repairTimer = 0.0f;
-
-		status =Status::Normal;
-
+		target = nullptr;
+		currentJob = JobType::None;
+		status = Status::Normal;
+		
+		unitManager->RegisterIdleUnit(this);
 		return;
 	}
 
@@ -830,52 +809,69 @@ void Unit::Repair()
 
 	float repairTime = 10.0f;
 
-	switch (repairType)
+	switch (currentJob)
 	{
-	case RepairType::StopUnit:
+	case JobType::StopUnit:
 
 		repairTime = 10.0f;
 
 		break;
 
-	case RepairType::SelfRepairUnit:
+	case JobType::SelfRepairUnit:
 
 		repairTime = 15.0f;
 
 		break;
 
-	case RepairType::Generator:
+	case JobType::Generator:
 
 		repairTime = 10.0f;
 
 		break;
 	}
 
-	//対象へ移動
+	//--------------------------------------------------
+	// 対象へ移動
+	//--------------------------------------------------
+
 	Vector3 targetPos;
+
 	float repairRange = 150.0f;
-	switch (repairType)
+
+	switch (currentJob)
 	{
-	case RepairType::Generator:
+	case JobType::Generator:
+
 		targetPos = generator->GetPosition();
 		repairRange = 200.0f;
+
 		break;
+
 	default:
+
 		targetPos = target->GetPosition();
+
 		break;
 	}
+
 	Vector3 dir = targetPos - position;
-	float dist = dir.Length();
+
+	float dist =
+		dir.Length();
 
 	if (dist > repairRange)
 	{
 		dir.Normalize();
+
 		MoveDirection(dir);
+
 		return;
 	}
 
+	//--------------------------------------------------
+	// 修理タイマー
+	//--------------------------------------------------
 
-	//修理タイマー
 	repairTimer += g_gameTime->GetFrameDeltaTime();
 
 	if (repairTimer < repairTime){ return; }
@@ -886,21 +882,22 @@ void Unit::Repair()
 
 	repairTimer = 0.0f;
 
-	switch (repairType)
+	switch (currentJob)
 	{
-	case RepairType::StopUnit:
+	case JobType::StopUnit:
 
 		target->battery = 20.0f;
 
-		target->status = Status::Normal;
+		target->status =
+			Status::Normal;
 
 		break;
 
-	case RepairType::SelfRepairUnit:
+	case JobType::SelfRepairUnit:
 
 		target->hp += target->param->hp / 2;
 
-		if (target->hp >target->param->hp)
+		if (target->hp > target->param->hp)
 		{
 			target->hp = target->param->hp;
 		}
@@ -909,20 +906,23 @@ void Unit::Repair()
 
 		break;
 
-	case RepairType::Generator:
-
+	case JobType::Generator:
 		generator->RestartGenerator();
 
 		break;
 	}
+	//--------------------------------------------------
+	// リセット
+	//--------------------------------------------------
 
+	//仕事完了通知
+	unitManager->FinishJob(this, target);
+	//リセット
 	target = nullptr;
-
-	repairType =
-		RepairType::None;
-
-	status =
-		Status::Normal;
+	currentJob = JobType::None;
+	status = Status::Normal;
+	//待機登録
+	unitManager->RegisterIdleUnit(this);
 }
 
 #pragma endregion

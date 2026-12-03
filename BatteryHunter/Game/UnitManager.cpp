@@ -96,7 +96,8 @@ UnitManager::~UnitManager()
 }
 void UnitManager::Update()
 {
-
+    //未担当ジョブへ担当者割り当て
+    AssignJobs();
 }
 //生成
 Unit* UnitManager::SpawnUnit(Type type,float x,float y,float z)
@@ -322,5 +323,175 @@ void UnitManager::Render(RenderContext& rc)
         model->Update();
 
         model->Draw(rc);
+    }
+}
+//ジョブ追加
+void UnitManager::AddJob(JobType type,Unit* target)
+{
+    if (target == nullptr && type != JobType::Generator)
+    {
+        return;
+    }
+
+    //--------------------------------
+    // 重複防止
+    //--------------------------------
+
+    for (auto& job : m_jobs)
+    {
+        if (job.type == type && job.target == target)
+        {
+            return;
+        }
+    }
+
+    //--------------------------------
+    // ジョブ作成
+    //--------------------------------
+
+    Job job;
+
+    job.type = type;
+    job.target = target;
+
+    m_jobs.push_back(job);
+}
+//ジョブ完了
+void UnitManager::FinishJob(Unit* worker,Unit* target)
+{
+    auto it = std::remove_if(
+            m_jobs.begin(),
+            m_jobs.end(),
+            [worker, target]
+            (const Job& job)
+            {
+                if (job.type == JobType::Generator)
+                {
+                    return
+                        job.worker == worker;
+                }
+
+                return
+                    job.worker == worker &&
+                    job.target == target;
+            });
+
+    m_jobs.erase(it,m_jobs.end());
+}
+//待機ユニット登録
+void UnitManager::RegisterIdleUnit(Unit* unit)
+{
+    if (unit == nullptr){ return; }
+
+    switch (unit->GetType())
+    {
+    case Type::Charger:
+        for (auto idle : m_idleChargers)
+        {
+            if (idle == unit) { return; }
+        }
+        m_idleChargers.push_back(unit);
+        break;
+
+    case Type::Repair:
+        for (auto idle : m_idleRepairs)
+        {
+            if (idle == unit) { return; }
+        }
+        m_idleRepairs.push_back(unit);
+        break;
+    }
+}
+//担当ユニット停止
+void UnitManager::WorkerStopped(Unit* worker)
+{
+    for (auto& job : m_jobs)
+    {
+        if (job.worker == worker)
+        {
+            //担当解除
+            job.worker = nullptr;
+        }
+    }
+}
+//ジョブ割り当て
+void UnitManager::AssignJobs()
+{
+    for (auto& job : m_jobs)
+    {
+        //--------------------------------
+        // 既に担当あり
+        //--------------------------------
+
+        if (job.worker != nullptr)
+        {
+            continue;
+        }
+        //発電機担当
+        if (job.type == JobType::Generator)
+        {
+            if (m_idleRepairs.empty())
+            {
+                continue;
+            }
+
+            Unit* repair = m_idleRepairs.back();
+
+            m_idleRepairs.pop_back();
+
+            job.worker = repair;
+
+            repair->SetTarget(nullptr);
+
+            repair->SetJob(job.type);
+        }
+
+        //--------------------------------
+        // 充電ユニット担当
+        //--------------------------------
+
+        else if (job.type ==
+            JobType::StopUnit)
+        {
+            if (m_idleChargers.empty())
+            {
+                continue;
+            }
+
+            Unit* charger =
+                m_idleChargers.back();
+
+            m_idleChargers.pop_back();
+
+            job.worker =
+                charger;
+
+            charger->SetTarget(job.target);
+            charger->SetJob(job.type);
+        }
+
+        //--------------------------------
+        // 修理ユニット担当
+        //--------------------------------
+
+        else if (job.type ==
+            JobType::SelfRepairUnit)
+        {
+            if (m_idleRepairs.empty())
+            {
+                continue;
+            }
+
+            Unit* repair =
+                m_idleRepairs.back();
+
+            m_idleRepairs.pop_back();
+
+            job.worker =
+                repair;
+
+            repair->SetTarget(job.target);
+            repair->SetJob(job.type);
+        }
     }
 }

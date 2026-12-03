@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Generator.h"
 #include "Player.h"
+#include "UnitManager.h"
 
 //発電機を管理するクラス
 Generator::Generator()
@@ -60,6 +61,12 @@ void Generator::Update()
 			stopTimer = 0.0f;
 
 			needRepair = true;
+
+			auto unitManager = FindGO<UnitManager>("unitManager");
+			if (unitManager)
+			{
+				unitManager->AddJob(JobType::Generator, nullptr);
+			}
 		}
 	}
 	break;

@@ -1,9 +1,7 @@
 #pragma once
 class Unit;
 
-/// <summary>
-/// ユニット性能データ
-/// </summary>
+//ユニット性能データ
 struct UnitParam
 {
 	//ステータス
@@ -23,34 +21,39 @@ struct UnitParam
 	float selfRepairBatteryCost;
 
 };
-
-enum class Type { //種類
-	//通常ユニット
+//ユニット種類
+enum class Type { 
 	Basic,     //基本ユニット
 	Charger,   //充電ユニット
-	//特殊ユニット
 	Repair,    //修理ユニット
-	//ボスユニット
 	Boss,      //ボス
 	Max
 };
-//状態
+//ユニット状態
 enum class Status {
 	Normal,       //通常
 	SelfRepair,   //自己修復中
 	Stop,         //機能停止
-	Charging,     //充電中(発電機)
-	ChargingUnit, //充電中(味方)
-	Repairing,    //修理中(実行側)
-	RepairingUnit //修理中(対象)
+	Charging,     //充電中
+	Repairing,    //修理中
 };
-//修理タイプ
-enum class RepairType
+//仕事種類
+enum class JobType
 {
-	None,          //対象なし
-	StopUnit,      //機能停止ユニット
-	SelfRepairUnit,//自己修復ユニット
-	Generator      //発電機
+	None,          //仕事なし
+	StopUnit,      //機能停止ユニット(残量電力0%)
+	SelfRepairUnit,//自己修復ユニット(HP0%)
+	Generator      //発電機(修理ユニット専用)
+};
+//仕事割り当て
+struct Job
+{
+	//仕事種類
+	JobType type;
+	//対象
+	Unit* target = nullptr;
+	//担当者
+	Unit* worker = nullptr;
 };
 
 ///━━━━━━━━━━
@@ -85,22 +88,47 @@ public:
 		return m_units;
 	}
 	/// <summary>
-	/// 指定位置周辺のユニットを取得
-	/// </summary>
-	/// <param name="pos">検索中心座標</param>
-	/// <param name="range">検索半径</param>
-	/// <returns>範囲内のユニット一覧</returns>
-	std::vector<Unit*>GetNearUnits(
-		const Vector3& pos,
-		float range
-	);
-	/// <summary>
 	/// ユニット性能取得
 	/// </summary>
 	const UnitParam& GetParam(
 		Type type
 	)const;
+	std::vector<Unit*> GetNearUnits(
+		const Vector3& pos, float range);
 
+	/// <summary>
+	/// ジョブ追加
+	/// </summary>
+	void AddJob(JobType type, Unit* target);
+	/// <summary>
+	/// ジョブ完了
+	/// </summary>
+	void FinishJob(Unit*worker,Unit* target);
+	/// <summary>
+	/// ジョブ割り当て
+	/// </summary>
+	void AssignJobs();
+	/// <summary>
+	/// 待機登録
+	/// </summary>
+	void RegisterIdleUnit(Unit* unit);
+	/// <summary>
+	/// 停止通知
+	/// </summary>
+	/// <param name="worker"></param>
+	void WorkerStopped(Unit* worker);
+private:
+	//ユニット一覧
+	std::vector<Unit*>m_units;
+	//仕事一覧
+	std::vector<Job> m_jobs;
+	//待機ユニット
+	std::vector<Unit*>m_idleChargers;
+	std::vector<Unit*>m_idleRepairs;
+
+	//種別パラメーター
+	UnitParam m_unitParam[(int)Type::Max];
+public:
 	//ユニットモデル読み込み
 	//基本ユニット
 	ModelRender basicModel;
@@ -114,10 +142,4 @@ public:
 	ModelRender bossModel;
 	ModelRender bossStopModel;
 	Unit* bossUnit = nullptr;
-private:
-	//ユニット一覧
-	std::vector<Unit*>m_units;
-	//種別パラメーター
-	UnitParam m_unitParam[(int)Type::Max];
 };
-
