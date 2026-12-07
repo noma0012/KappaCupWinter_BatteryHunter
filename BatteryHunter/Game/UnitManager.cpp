@@ -98,6 +98,8 @@ void UnitManager::Update()
 {
     //未担当ジョブへ担当者割り当て
     AssignJobs();
+
+    BuildGrid();
 }
 //生成
 Unit* UnitManager::SpawnUnit(Type type,float x,float y,float z)
@@ -132,26 +134,64 @@ void UnitManager::RemoveUnit(Unit* unit)
     }
 }
 //近くのユニット取得
-std::vector<Unit*> UnitManager::GetNearUnits(
-	const Vector3& pos,float range)
+void UnitManager::GetNearUnits(
+    const Vector3& pos,
+    float range,
+    std::vector<Unit*>& result,
+    int maxCount)
 {
-	//検索結果
-	std::vector<Unit*> result;
-	//二乗距離
-	float rangeSq = range * range;
-	//全ユニット確認
-	for (auto unit : m_units)
-	{
-		//中心点との距離
-		Vector3 diff = unit->GetPosition() - pos;
-		float distSq = diff.LengthSq();
-		//範囲内なら登録
-		if (distSq <= rangeSq)
-		{
-			result.push_back(unit);
-		}
-	}
-	return result;
+    result.clear();
+
+    const float rangeSq =
+        range * range;
+
+    int cellX =
+        (int)floor(pos.x / CELL_SIZE);
+
+    int cellZ =
+        (int)floor(pos.z / CELL_SIZE);
+
+    for (int z = -1; z <= 1; z++)
+    {
+        for (int x = -1; x <= 1; x++)
+        {
+            CellKey key;
+
+            key.x = cellX + x;
+            key.z = cellZ + z;
+
+            auto it =
+                m_grid.find(key);
+
+            if (it == m_grid.end())
+            {
+                continue;
+            }
+
+            for (auto unit : it->second)
+            {
+                if (unit == nullptr)
+                {
+                    continue;
+                }
+
+                Vector3 diff =
+                    unit->GetPosition() -
+                    pos;
+
+                if (diff.LengthSq() <= rangeSq)
+                {
+                    result.push_back(unit);
+
+                    if ((int)result.size()
+                        >= maxCount)
+                    {
+                        return;
+                    }
+                }
+            }
+        }
+    }
 }
 //種類別パラメーター取得
 const UnitParam& UnitManager::GetParam(Type type)const
@@ -493,5 +533,27 @@ void UnitManager::AssignJobs()
             repair->SetTarget(job.target);
             repair->SetJob(job.type);
         }
+    }
+}
+
+void UnitManager::BuildGrid()
+{
+    m_grid.clear();
+
+    for (auto unit : m_units)
+    {
+        CellKey key;
+
+        key.x =
+            (int)floor(
+                unit->GetPosition().x /
+                CELL_SIZE);
+
+        key.z =
+            (int)floor(
+                unit->GetPosition().z /
+                CELL_SIZE);
+
+        m_grid[key].push_back(unit);
     }
 }

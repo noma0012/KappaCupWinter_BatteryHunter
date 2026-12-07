@@ -1,6 +1,6 @@
 #pragma once
 #include "Player.h"
-
+class Unit;
 class UnitManager;
 
 class Bullet : public IGameObject
@@ -50,6 +50,8 @@ private:
 	Quaternion m_rotation;
 	//弾種類
 	Player::BulletType m_bulletType;
+	//検索結果再利用
+	std::vector<Unit*> m_nearUnitsCache;
 
 	UnitManager* m_unitManager = nullptr;
 };

@@ -248,6 +248,7 @@ private:
 	JobType currentJob = JobType::None;
 	//対象
 	Unit* target = nullptr;
+	std::vector<Unit*> nearUnitsCache;
 
 	///--------------------
 	///　　  タイマー

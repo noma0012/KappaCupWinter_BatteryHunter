@@ -1,5 +1,30 @@
 #pragma once
 class Unit;
+#include <unordered_map>
+#include <cmath>
+
+struct CellKey
+{
+	int x;
+	int z;
+
+	bool operator==(const CellKey& other) const
+	{
+		return x == other.x &&
+			z == other.z;
+	}
+};
+
+struct CellHash
+{
+	size_t operator()(const CellKey& key) const
+	{
+		return
+			std::hash<int>()(key.x)
+			^
+			(std::hash<int>()(key.z) << 1);
+	}
+};
 
 //ユニット性能データ
 struct UnitParam
@@ -93,8 +118,14 @@ public:
 	const UnitParam& GetParam(
 		Type type
 	)const;
-	std::vector<Unit*> GetNearUnits(
-		const Vector3& pos, float range);
+
+	void BuildGrid();
+
+	void GetNearUnits(
+		const Vector3& pos,
+		float range,
+		std::vector<Unit*>& result,
+		int maxCount = 4);
 
 	/// <summary>
 	/// ジョブ追加
@@ -128,6 +159,15 @@ private:
 
 	//種別パラメーター
 	UnitParam m_unitParam[(int)Type::Max];
+private:
+
+	static constexpr float CELL_SIZE = 400.0f;
+
+	std::unordered_map<
+		CellKey,
+		std::vector<Unit*>,
+		CellHash
+	> m_grid;
 public:
 	//ユニットモデル読み込み
 	//基本ユニット

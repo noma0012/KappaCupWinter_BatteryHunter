@@ -66,18 +66,29 @@ void Bullet::Update()
 	if (m_unitManager)
 	{
 		//近くのユニットのみ取得
-		auto nearUnits = m_unitManager->GetNearUnits(m_position, 100.0f);
+		m_unitManager->GetNearUnits(
+			m_position,
+			100.0f,
+			m_nearUnitsCache,
+			8); //弾は少し多め
 
-		for (auto unit : nearUnits)
+		for (auto unit : m_nearUnitsCache)
 		{
 			Vector3 diff =
-				unit->GetPosition() - m_position;
+				unit->GetPosition() -
+				m_position;
+
 			float limit =
-				unit->GetRadius() + m_radius;
-			if (diff.LengthSq() < limit * limit)
+				unit->GetRadius() +
+				m_radius;
+
+			if (diff.LengthSq() <
+				limit * limit)
 			{
 				unit->TakeDamage(10);
+
 				m_isActive = false;
+
 				return;
 			}
 		}

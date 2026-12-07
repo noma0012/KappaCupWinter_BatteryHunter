@@ -326,13 +326,13 @@ void Unit::MoveDirection(const Vector3& dir)
 	{
 		if (unitManager)
 		{
-			auto nearUnits =
-				unitManager->GetNearUnits(
+			unitManager->GetNearUnits(
 					nextPos,
-					80.0f
-				);
+					80.0f,
+					nearUnitsCache,
+					2);
 
-			for (auto other : nearUnits)
+			for (auto other : nearUnitsCache)
 			{
 				if (other == this)
 				{
@@ -482,9 +482,13 @@ void Unit::PushUnit()
 	if (unitManager == nullptr) { return; }
 
 	//近くのユニットのみ取得( 例：検索範囲 = 200.0f )
-	auto nearUnits = unitManager->GetNearUnits(position, 80.0f);
+	unitManager->GetNearUnits(
+		position,
+		80.0f,
+		nearUnitsCache,
+		4);;
 	//近距離ユニットのみ処理
-	for (auto other : nearUnits)
+	for (auto other : nearUnitsCache)
 	{
 		//自分自身は除外
 		if (other == this) { continue; }
