@@ -61,7 +61,7 @@ UnitManager::UnitManager()
 	m_unitParam[(int)Type::Boss] = {
 		1000,    //HP(耐久力)
 		200.0f,  //バッテリー
-		5000.0f, //索敵範囲
+		2500.0f, //索敵範囲
 		1000.0f, //攻撃範囲
 		15.0f,   //攻撃間隔
 		50,      //攻撃力
@@ -73,22 +73,29 @@ UnitManager::UnitManager()
 
 	//ユニットモデル読み込み
 	//基本ユニット
-	basicModel.Init("Assets/modelData/Unit/Unit_Normal.tkm",nullptr,0,enModelUpAxisZ,true,50);
-	basicStopModel.Init("Assets/modelData/Unit/Stop_Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, true, 50);
-	//充電ユニット
-	chargerModel[0].Init("Assets/modelData/Unit/Unit_charge_pack_0.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	chargerModel[1].Init("Assets/modelData/Unit/Unit_charge_pack_1.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	chargerModel[2].Init("Assets/modelData/Unit/Unit_charge_pack_2.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	chargerModel[3].Init("Assets/modelData/Unit/Unit_charge_pack_3.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	chargerModel[4].Init("Assets/modelData/Unit/Unit_charge_pack_4.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	chargerModel[5].Init("Assets/modelData/Unit/Unit_charge_pack_5.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
+    basicModel.Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_BASIC);
+    basicStopModel.Init("Assets/modelData/Unit/Stop_Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_BASIC);
+    //充電ユニット(6個とも 10 → MAX_CHARGER)
+    chargerModel[0].Init("Assets/modelData/Unit/Unit_charge_pack_0.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
+	chargerModel[1].Init("Assets/modelData/Unit/Unit_charge_pack_1.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
+	chargerModel[2].Init("Assets/modelData/Unit/Unit_charge_pack_2.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
+	chargerModel[3].Init("Assets/modelData/Unit/Unit_charge_pack_3.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
+	chargerModel[4].Init("Assets/modelData/Unit/Unit_charge_pack_4.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
+	chargerModel[5].Init("Assets/modelData/Unit/Unit_charge_pack_5.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_CHARGER);
 	//修理ユニット
-	repairModel.Init("Assets/modelData/Unit/Unit_repair.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
-	repairStopModel.Init("Assets/modelData/Unit/Stop_Unit_repair.tkm", nullptr, 0, enModelUpAxisZ, true, 10);
+    repairModel.Init("Assets/modelData/Unit/Unit_repair.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_REPAIR);
+    repairStopModel.Init("Assets/modelData/Unit/Stop_Unit_repair.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_REPAIR);
 	//ボスユニット
-	bossModel.Init("Assets/modelData/Unit/Unit_Boss.tkm",nullptr, 0, enModelUpAxisZ, true);
-	bossStopModel.Init("Assets/modelData/Unit/Stop_Unit_Boss.tkm", nullptr, 0, enModelUpAxisZ, true);
+	bossModel.Init("Assets/modelData/Unit/Unit_Boss.tkm",nullptr, 0, enModelUpAxisZ, false);
+	bossStopModel.Init("Assets/modelData/Unit/Stop_Unit_Boss.tkm", nullptr, 0, enModelUpAxisZ, false);
 
+    //ボスビーム(仮: 基本ユニットのモデルを伸ばして使う)
+    beamModel.Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false);
+    //EMPパルス・緊急充電の範囲(仮: 基本ユニットのモデルを伸ばして使う)
+    ringModel[0].Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
+    ringModel[1].Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
+    //電力吸収ライン
+    absorbLineModel.Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_ABSORB_LINES);
 }
 UnitManager::~UnitManager()
 {
@@ -131,6 +138,7 @@ void UnitManager::RemoveUnit(Unit* unit)
     if (unit == bossUnit)
     {
         bossUnit = nullptr;
+        HideBossEffects();
     }
 }
 //近くのユニット取得
@@ -209,6 +217,7 @@ void UnitManager::Render(RenderContext& rc)
     {
         basicModel.RemoveInstance(i);
         basicStopModel.RemoveInstance(i);
+        absorbLineModel.RemoveInstance(i);
     }
 
     for (int lv = 0; lv < 6; lv++)
@@ -364,6 +373,62 @@ void UnitManager::Render(RenderContext& rc)
 
         model->Draw(rc);
     }
+    //ビーム
+    if (beamVisible)
+    {
+        beamModel.Draw(rc);
+    }
+
+    //リング(正方形の枠を4本の辺で描く)
+    for (int id = 0; id < 2; id++)
+    {
+        const RingData& ring = m_rings[id];
+        if (!ring.visible) { continue; }
+
+        const float s = 50.0f;              //モデルの大きさ
+        const float r = ring.radius;
+        const float len = (r * 2.0f + ring.width) / s;
+        const float w = ring.width / s;
+        const float t = 10.0f / s;          //厚み
+        const float y = 10.0f;              //高さ
+        const Vector3 c = ring.center;
+        Quaternion noRot;                   //回転なし
+
+        //X方向の辺(手前・奥)
+        ringModel[id].UpdateInstancingData(0, Vector3(c.x, y, c.z - r), noRot, Vector3(len, t, w));
+        ringModel[id].UpdateInstancingData(1, Vector3(c.x, y, c.z + r), noRot, Vector3(len, t, w));
+        //Z方向の辺(左・右)
+        ringModel[id].UpdateInstancingData(2, Vector3(c.x - r, y, c.z), noRot, Vector3(w, t, len));
+        ringModel[id].UpdateInstancingData(3, Vector3(c.x + r, y, c.z), noRot, Vector3(w, t, len));
+
+        ringModel[id].Draw(rc);
+    }
+
+    //電力吸収ライン
+    int lineCount = 0;
+    for (auto& line : m_absorbLines)
+    {
+        Vector3 dir = line.second - line.first;
+        dir.y = 0.0f;
+        float len = dir.Length();
+        if (len < 1.0f) { continue; }
+        dir.Normalize();
+
+        Quaternion rot;
+        rot.SetRotationYFromDirectionXZ(dir);
+
+        Vector3 mid = (line.first + line.second) * 0.5f;
+        mid.y = 80.0f;
+
+        absorbLineModel.UpdateInstancingData(
+            lineCount++, mid, rot,
+            Vector3(12.0f / 50.0f, 12.0f / 50.0f, len / 50.0f));
+    }
+    if (lineCount > 0)
+    {
+        absorbLineModel.Draw(rc);
+    }
+    m_absorbLines.clear();
 }
 //ジョブ追加
 void UnitManager::AddJob(JobType type,Unit* target)
@@ -556,4 +621,47 @@ void UnitManager::BuildGrid()
 
         m_grid[key].push_back(unit);
     }
+}
+
+void UnitManager::ShowBeam(
+    const Vector3& pos,
+    const Quaternion& rot,
+    const Vector3& scale)
+{
+    beamModel.SetPosition(pos);
+    beamModel.SetRotation(rot);
+    beamModel.SetScale(scale);
+    beamModel.Update();
+    beamVisible = true;
+}
+
+void UnitManager::HideBeam()
+{
+    beamVisible = false;
+}
+
+void UnitManager::ShowRing(int id, const Vector3& center, float radius, float width)
+{
+    if (id < 0 || id >= 2) { return; }
+    m_rings[id].visible = true;
+    m_rings[id].center = center;
+    m_rings[id].radius = radius;
+    m_rings[id].width = width;
+}
+void UnitManager::HideRing(int id)
+{
+    if (id < 0 || id >= 2) { return; }
+    m_rings[id].visible = false;
+}
+void UnitManager::AddAbsorbLine(const Vector3& from, const Vector3& to)
+{
+    if ((int)m_absorbLines.size() >= MAX_ABSORB_LINES) { return; }
+    m_absorbLines.push_back({ from, to });
+}
+void UnitManager::HideBossEffects()
+{
+    beamVisible = false;
+    m_rings[0].visible = false;
+    m_rings[1].visible = false;
+    m_absorbLines.clear();
 }

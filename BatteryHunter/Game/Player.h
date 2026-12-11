@@ -87,7 +87,6 @@ private:
 	Vector3 moveSpeed;          //移動速度
 	Quaternion rotation;        //回転
 
-
 	AnimationClip animationClips[enAnimationClip_Num];  //アニメーションクリップ。
 	CharacterController characterController;            //キャラクターコントローラー。
 		                            

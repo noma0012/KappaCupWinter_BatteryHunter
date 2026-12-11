@@ -175,6 +175,23 @@ private:
 	//攻撃処理
 	void Attack();
 
+	//ボス行動更新
+	void UpdateBoss();
+	//ボス行動リセット
+	void ResetBossAction();
+	//緊急充電開始/更新/終了
+	void StartEmergency();
+	void UpdateEmergency();
+	void EndEmergency();
+	//ビームが当たっているか
+	bool IsBeamHit() const;
+	//味方がいるか
+	bool HasAbsorbTarget() const;
+	//ビームの見た目(width=幅, thickness=厚み, y=高さ)
+	void ShowBeamVisual(float width, float thickness, float y);
+	//ボスの見た目更新
+	void UpdateBossEffect();
+
 #pragma endregion
 
 #pragma region 状態
@@ -271,6 +288,46 @@ private:
 
 	//表示レベル
 	int batteryLevel = 5;
+
+	///--------------------
+	///　　 ボス攻撃
+	///--------------------
+
+	enum class BossAction
+	{
+		Idle,        //待機
+		BeamCharge,  //ビーム溜め(予告線)
+		BeamFire,    //ビーム照射
+		Emergency    //緊急充電
+	};
+	BossAction bossAction = BossAction::Idle;
+
+	float beamCooldown = 15.0f;      //ビームCT
+	float empCooldown = 10.0f;       //EMPCT
+	float emergencyCooldown = 0.0f;  //緊急充電の再発動待ち
+	float beamTimer = 0.0f;          //溜め/照射の経過時間
+	float pulseTimer = -1.0f;        //EMPパルスの見た目(-1=非表示)
+	float attackGap = 0.0f;          //次の攻撃までの待ち時間
+	Vector3 beamDir;                 //ビームの方向(XZ)
+	bool beamHit = false;            //照射中に命中済みか
+	bool frozen = false;             //緊急充電で停止中
+
+	//調整用の定数
+	static constexpr float BEAM_CHARGE_TIME = 2.0f;
+	static constexpr float BEAM_LOCK_TIME = 1.5f;     //この時間以降は方向固定
+	static constexpr float BEAM_FIRE_TIME = 0.3f;
+	static constexpr float BEAM_WIDTH = 100.0f;
+	static constexpr float BEAM_BATTERY_COST = 5.0f;
+	static constexpr float EMP_COOLDOWN = 10.0f;
+	static constexpr int   EMP_DAMAGE = 10;           //バッテリー10%
+	static constexpr float EMP_BATTERY_COST = 5.0f;
+	static constexpr float EMERGENCY_START_RATE = 0.2f;
+	static constexpr float EMERGENCY_END_RATE = 0.5f;
+	static constexpr float EMERGENCY_RANGE = 2000.0f; //20m
+	static constexpr float EMERGENCY_ABSORB = 10.0f;  //1体あたり毎秒
+	static constexpr float EMERGENCY_COOLDOWN = 10.0f;
+	static constexpr float PULSE_VISUAL_TIME = 0.6f;
+	static constexpr float ATTACK_GAP = 3.0f;
 
 	///--------------------
 	///　　	　物理

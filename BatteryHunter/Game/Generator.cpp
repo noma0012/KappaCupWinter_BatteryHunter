@@ -7,9 +7,9 @@
 Generator::Generator()
 {
 	//発電機ONモデル読み込み
-	generatorONmodel.Init("Assets/modelData/Battery/generator_on.tkm");
+	generatorONmodel.Init("Assets/modelData/Battery/generator_on.tkm", nullptr, 0, enModelUpAxisZ, false);
 	//発電機OFFモデル読み込み
-	generatorOFFmodel.Init("Assets/modelData/Battery/generator_off.tkm");
+	generatorOFFmodel.Init("Assets/modelData/Battery/generator_off.tkm", nullptr, 0, enModelUpAxisZ, false);
 
 	generatorONmodel.SetPosition(position);
 	generatorOFFmodel.SetPosition(position);

@@ -98,6 +98,23 @@ void Unit::Update()
 		UpdateBatteryPack();
 	}
 
+	//ボスの見た目
+	if (IsBoss()) { UpdateBossEffect(); }
+
+	//ボスが通常状態でなくなったら攻撃を中断
+	if (IsBoss() && status != Status::Normal &&
+		bossAction != BossAction::Idle)
+	{
+		ResetBossAction();
+	}
+
+	//緊急充電で停止中
+	if (frozen)
+	{
+		PushPlayer();
+		return;
+	}
+
 	//状態更新
 	switch (status)
 	{
@@ -132,8 +149,12 @@ void Unit::UpdateNormal()
 	//方向計算
 	Direction();
 
-	//攻撃判定
-	if (distance <= param->attackRange)
+	if (IsBoss())
+	{
+		//ボス専用行動
+		UpdateBoss();
+	}
+	else if (distance <= param->attackRange)
 	{
 		Attack();
 	}
@@ -204,6 +225,268 @@ void Unit::UpdateGravity()
 	}
 }
 
+//ボス行動更新
+void Unit::UpdateBoss()
+{
+	if (player == nullptr || param == nullptr) { return; }
+
+	const float dt = g_gameTime->GetFrameDeltaTime();
+
+	//クールタイム減算
+	if (beamCooldown > 0.0f) { beamCooldown -= dt; }
+	if (empCooldown > 0.0f) { empCooldown -= dt; }
+	if (emergencyCooldown > 0.0f) { emergencyCooldown -= dt; }
+	if (attackGap > 0.0f) { attackGap -= dt; }
+
+	switch (bossAction)
+	{
+	case BossAction::Idle:
+		//緊急充電(最優先)
+		if (emergencyCooldown <= 0.0f &&
+			battery <= param->battery * EMERGENCY_START_RATE &&
+			HasAbsorbTarget())
+		{
+			StartEmergency();
+			break;
+		}
+		//索敵範囲外
+		if (distance > param->searchRange) { break; }
+
+		//前の攻撃の直後は待つ(1回ずつ攻撃する)
+		if (attackGap > 0.0f || pulseTimer >= 0.0f) { break; }
+
+		//EMPパルス
+		if (empCooldown <= 0.0f)
+		{
+			rotation.SetRotationYFromDirectionXZ(direction);
+			player->Damage(EMP_DAMAGE);
+			battery -= EMP_BATTERY_COST;
+			empCooldown = EMP_COOLDOWN;
+			pulseTimer = 0.0f;
+			attackGap = ATTACK_GAP;
+			break;
+		}
+		//ビーム溜め開始
+		if (beamCooldown <= 0.0f)
+		{
+			bossAction = BossAction::BeamCharge;
+			beamTimer = 0.0f;
+		}
+		break;
+
+	case BossAction::BeamCharge:
+		beamTimer += dt;
+		//固定前はプレイヤーを追う
+		if (beamTimer < BEAM_LOCK_TIME)
+		{
+			beamDir = Vector3(direction.x, 0.0f, direction.z);
+			if (beamDir.LengthSq() > 0.0001f) { beamDir.Normalize(); }
+			rotation.SetRotationYFromDirectionXZ(beamDir);
+		}
+		//予告線(細く床に近い線)
+		ShowBeamVisual(20.0f, 4.0f, 5.0f);
+
+		if (beamTimer >= BEAM_CHARGE_TIME)
+		{
+			bossAction = BossAction::BeamFire;
+			beamTimer = 0.0f;
+			beamHit = false;
+			battery -= BEAM_BATTERY_COST;
+		}
+		break;
+
+	case BossAction::BeamFire:
+		beamTimer += dt;
+		//ビーム本体(太い)
+		ShowBeamVisual(BEAM_WIDTH, 60.0f, 60.0f);
+		if (!beamHit && IsBeamHit())
+		{
+			player->Damage(param->attackPower);
+			beamHit = true;
+		}
+		//照射終了
+		if (beamTimer >= BEAM_FIRE_TIME)
+		{
+			beamCooldown = param->attackInterval;
+			attackGap = ATTACK_GAP;
+			bossAction = BossAction::Idle;
+			unitManager->HideBeam();
+		}
+		break;
+
+	case BossAction::Emergency:
+		UpdateEmergency();
+		break;
+	}
+}
+
+//ビーム命中判定(XZ平面の線分と円)
+bool Unit::IsBeamHit() const
+{
+	if (player == nullptr) { return false; }
+
+	Vector3 v = player->GetPosition() - position;
+	v.y = 0.0f;
+
+	//ビーム方向への距離
+	float t = v.x * beamDir.x + v.z * beamDir.z;
+	if (t < 0.0f || t > param->searchRange) { return false; }
+
+	//ビーム中心線からの距離
+	Vector3 perp = v - beamDir * t;
+	float limit = BEAM_WIDTH * 0.5f + playerRadius;
+	return perp.LengthSq() <= limit * limit;
+}
+
+//緊急充電開始
+void Unit::StartEmergency()
+{
+	bossAction = BossAction::Emergency;
+	//TODO: 緊急充電のエフェクト
+}
+
+//緊急充電更新
+void Unit::UpdateEmergency()
+{
+	if (unitManager == nullptr) { EndEmergency(); return; }
+
+	const float dt = g_gameTime->GetFrameDeltaTime();
+	const float absorb = EMERGENCY_ABSORB * dt;
+	bool absorbed = false;
+
+	//GetNearUnits は周囲9マス(約1200)しか見ないため、全ユニットを走査する
+	for (auto other : unitManager->GetUnits())
+	{
+		if (other == this || other->IsBoss()) { continue; }
+		//機能停止中は対象外
+		if (other->status == Status::Stop) { continue; }
+
+		Vector3 diff = other->position - position;
+		if (diff.LengthSq() > EMERGENCY_RANGE * EMERGENCY_RANGE) { continue; }
+
+		//周囲のユニットを停止
+		other->frozen = true;
+
+		//電力吸収
+		float take = absorb;
+		if (take > other->battery) { take = other->battery; }
+		if (take > 0.0f)
+		{
+			other->battery -= take;
+			battery += take;
+			absorbed = true;
+			unitManager->AddAbsorbLine(other->position, position);
+		}
+
+		//吸い切られたら機能停止
+		if (other->battery <= 0.0f)
+		{
+			other->battery = 0.0f;
+			other->frozen = false;
+			other->status = Status::Stop;
+			unitManager->AddJob(JobType::StopUnit, other);
+			unitManager->WorkerStopped(other);
+		}
+	}
+
+	//ボスが規定量まで回復、または吸える相手がいない
+	if (battery >= param->battery * EMERGENCY_END_RATE || !absorbed)
+	{
+		if (battery > param->battery) { battery = param->battery; }
+		EndEmergency();
+	}
+}
+
+//緊急充電終了
+void Unit::EndEmergency()
+{
+	if (unitManager != nullptr)
+	{
+		for (auto other : unitManager->GetUnits())
+		{
+			other->frozen = false;
+		}
+	}
+	emergencyCooldown = EMERGENCY_COOLDOWN;
+	attackGap = ATTACK_GAP;
+	bossAction = BossAction::Idle;
+}
+
+//ボス行動リセット
+void Unit::ResetBossAction()
+{
+	if (bossAction == BossAction::Emergency)
+	{
+		EndEmergency();
+	}
+	bossAction = BossAction::Idle;
+}
+
+//範囲内味方存在判定
+bool Unit::HasAbsorbTarget() const
+{
+	if (unitManager == nullptr) { return false; }
+	for (auto other : unitManager->GetUnits())
+	{
+		if (other == this || other->IsBoss()) { continue; }
+		if (other->status == Status::Stop || other->battery <= 0.0f) { continue; }
+		Vector3 diff = other->position - position;
+		if (diff.LengthSq() <= EMERGENCY_RANGE * EMERGENCY_RANGE) { return true; }
+	}
+	return false;
+}
+
+//ビームの見た目
+void Unit::ShowBeamVisual(float width, float thickness, float y)
+{
+	if (unitManager == nullptr || param == nullptr) { return; }
+
+	const float length = param->searchRange;
+	const float modelSize = 50.0f; //Unit_Normal.tkm の大きさ
+
+	//ボスから方向へ伸ばした中央
+	Vector3 center = position + beamDir * (length * 0.5f);
+	center.y = y;
+
+	Quaternion rot;
+	rot.SetRotationYFromDirectionXZ(beamDir);
+
+	unitManager->ShowBeam(
+		center,
+		rot,
+		Vector3(width / modelSize, thickness / modelSize, length / modelSize));
+}
+//ボスの見た目更新
+void Unit::UpdateBossEffect()
+{
+	if (unitManager == nullptr || param == nullptr) { return; }
+
+	//EMPパルス(リングが広がる)
+	if (pulseTimer >= 0.0f)
+	{
+		pulseTimer += g_gameTime->GetFrameDeltaTime();
+		float t = pulseTimer / PULSE_VISUAL_TIME;
+		if (t >= 1.0f)
+		{
+			pulseTimer = -1.0f;
+			unitManager->HideRing(0);
+		}
+		else
+		{
+			unitManager->ShowRing(0, position, param->searchRange * t, 40.0f);
+		}
+	}
+
+	//緊急充電の範囲
+	if (bossAction == BossAction::Emergency)
+	{
+		unitManager->ShowRing(1, position, EMERGENCY_RANGE, 30.0f);
+	}
+	else
+	{
+		unitManager->HideRing(1);
+	}
+}
 #pragma endregion
 
 #pragma region 移動

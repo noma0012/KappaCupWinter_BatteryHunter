@@ -148,6 +148,34 @@ public:
 	/// </summary>
 	/// <param name="worker"></param>
 	void WorkerStopped(Unit* worker);
+	//ボスビーム表示
+	void ShowBeam(
+		const Vector3& pos,
+		const Quaternion& rot,
+		const Vector3& scale);
+	void HideBeam();
+	ModelRender beamModel;
+	bool beamVisible = false;
+	//リング表示(0=EMPパルス, 1=緊急充電の範囲)
+	void ShowRing(int id, const Vector3& center, float radius, float width);
+	void HideRing(int id);
+	//電力吸収ライン(1フレームだけ表示)
+	void AddAbsorbLine(const Vector3& from, const Vector3& to);
+	//ボスの見た目をすべて消す
+	void HideBossEffects();
+
+	struct RingData
+	{
+		bool visible = false;
+		Vector3 center;
+		float radius = 0.0f;
+		float width = 0.0f;
+	};
+	RingData m_rings[2];
+	std::vector<std::pair<Vector3, Vector3>> m_absorbLines;
+
+	ModelRender ringModel[2];   //リング(辺4本をインスタンスで描く)
+	ModelRender absorbLineModel; //吸収ライン
 private:
 	//ユニット一覧
 	std::vector<Unit*>m_units;
@@ -168,6 +196,12 @@ private:
 		std::vector<Unit*>,
 		CellHash
 	> m_grid;
+
+	//インスタンス描画の上限(ここを変えれば増やせる)
+	static constexpr int MAX_BASIC = 150;
+	static constexpr int MAX_CHARGER = 40;   //充電ユニットは各レベルのモデルごとの上限
+	static constexpr int MAX_REPAIR = 30;
+	static constexpr int MAX_ABSORB_LINES = 100;
 public:
 	//ユニットモデル読み込み
 	//基本ユニット
