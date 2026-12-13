@@ -206,6 +206,19 @@ const UnitParam& UnitManager::GetParam(Type type)const
 {
 	return m_unitParam[(int)type];
 }
+//使っていない枠を、地面の下の遠くへ小さくして退避する
+//(退避しないと、枠が原点(中心)に重なって描かれて重くなる)
+static void HideUnusedInstances(ModelRender& model, int used, int maxCount)
+{
+    for (int i = used; i < maxCount; i++)
+    {
+        model.UpdateInstancingData(
+            i,
+            Vector3(0.0f, -100000.0f, 0.0f),
+            Quaternion(),
+            Vector3(0.0001f, 0.0001f, 0.0001f));
+    }
+}
 //描画処理
 void UnitManager::Render(RenderContext& rc)
 {
@@ -213,22 +226,26 @@ void UnitManager::Render(RenderContext& rc)
     // 前フレームのインスタンス情報を消す
     //=================================================
 
-    for (int i = 0; i < 50; i++)
+    for (int i = 0; i < MAX_BASIC; i++)
     {
         basicModel.RemoveInstance(i);
         basicStopModel.RemoveInstance(i);
+    }
+
+    for (int i = 0; i < MAX_ABSORB_LINES; i++)
+    {
         absorbLineModel.RemoveInstance(i);
     }
 
     for (int lv = 0; lv < 6; lv++)
     {
-        for (int i = 0; i < 10; i++)
+        for (int i = 0; i < MAX_CHARGER; i++)
         {
             chargerModel[lv].RemoveInstance(i);
         }
     }
 
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < MAX_REPAIR; i++)
     {
         repairModel.RemoveInstance(i);
         repairStopModel.RemoveInstance(i);
@@ -258,6 +275,7 @@ void UnitManager::Render(RenderContext& rc)
         {
             if (unit->GetStatus() == Status::Stop)
             {
+                if (basicStopIndex >= MAX_BASIC) { break; }
                 basicStopModel.UpdateInstancingData(
                     basicStopIndex++,
                     unit->GetPosition(),
@@ -267,6 +285,7 @@ void UnitManager::Render(RenderContext& rc)
             }
             else
             {
+                if (basicIndex >= MAX_BASIC) { break; }
                 basicModel.UpdateInstancingData(
                     basicIndex++,
                     unit->GetPosition(),
@@ -284,6 +303,7 @@ void UnitManager::Render(RenderContext& rc)
             if (level < 0) level = 0;
             if (level > 5) level = 5;
 
+            if (chargerIndex[level] >= MAX_CHARGER) { break; }
             chargerModel[level].UpdateInstancingData(
                 chargerIndex[level]++,
                 unit->GetPosition(),
@@ -297,6 +317,7 @@ void UnitManager::Render(RenderContext& rc)
         {
             if (unit->GetStatus() == Status::Stop)
             {
+                if (repairStopIndex >= MAX_REPAIR) { break; }
                 repairStopModel.UpdateInstancingData(
                     repairStopIndex++,
                     unit->GetPosition(),
@@ -306,6 +327,7 @@ void UnitManager::Render(RenderContext& rc)
             }
             else
             {
+                if (repairIndex >= MAX_REPAIR) { break; }
                 repairModel.UpdateInstancingData(
                     repairIndex++,
                     unit->GetPosition(),
@@ -324,11 +346,13 @@ void UnitManager::Render(RenderContext& rc)
 
     if (basicIndex > 0)
     {
+        HideUnusedInstances(basicModel, basicIndex, MAX_BASIC);
         basicModel.Draw(rc);
     }
 
     if (basicStopIndex > 0)
     {
+        HideUnusedInstances(basicStopModel, basicStopIndex, MAX_BASIC);
         basicStopModel.Draw(rc);
     }
 
@@ -336,17 +360,20 @@ void UnitManager::Render(RenderContext& rc)
     {
         if (chargerIndex[i] > 0)
         {
+            HideUnusedInstances(chargerModel[i], chargerIndex[i], MAX_CHARGER);
             chargerModel[i].Draw(rc);
         }
     }
 
     if (repairIndex > 0)
     {
+        HideUnusedInstances(repairModel, repairIndex, MAX_REPAIR);
         repairModel.Draw(rc);
     }
 
     if (repairStopIndex > 0)
     {
+        HideUnusedInstances(repairStopModel, repairStopIndex, MAX_REPAIR);
         repairStopModel.Draw(rc);
     }
     if (bossUnit != nullptr)
@@ -426,6 +453,7 @@ void UnitManager::Render(RenderContext& rc)
     }
     if (lineCount > 0)
     {
+        HideUnusedInstances(absorbLineModel, lineCount, MAX_ABSORB_LINES);
         absorbLineModel.Draw(rc);
     }
     m_absorbLines.clear();
