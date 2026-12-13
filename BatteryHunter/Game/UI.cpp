@@ -5,6 +5,8 @@
 #include "Game.h"
 #include "Gauge.h"
 #include "Generator.h"
+#include "UnitManager.h"
+#include "Unit.h"
 
 //画面表示を管理するクラス
 UI::UI()
@@ -67,6 +69,7 @@ void UI::SetGame(Game* g) { game = g; }
 void UI::Update()
 {
     if (generator == nullptr) { generator = FindGO<Generator>("generator"); }
+    if (unitManager == nullptr) { unitManager = FindGO<UnitManager>("unitManager"); }
 
     SetTime();//時間更新
     SetPlayerPos();//位置座標更新
@@ -108,15 +111,21 @@ void UI::SetBattery() {
     //ボスバッテリーの区切り線
     for (int i = 0; i < 3; i++) { Line[i].SetText(L"|"); }
 
-    //初期バッテリーサイズ
-    static float bossBattery = 100.0f;
-    //減少速度
-    bossBattery -= 0.01f;
-
-
     //サイズ設定
     Gauge[Player_Gauge].SetRate(player->GetBattery() / player->GetBatteryMax());
-    Gauge[Boss_Gauge].SetRate(bossBattery / 100.0f);
+    Gauge[Boss_Gauge].SetRate(bossBatteryRate);
+    //ボスバッテリー(ボスユニットの残量に連動)
+    if (unitManager != nullptr && unitManager->bossUnit != nullptr)
+    {
+        const float bossMax = unitManager->GetParam(Type::Boss).battery;
+        if (bossMax > 0.0f)
+        {
+            bossBatteryRate = unitManager->bossUnit->GetBattery() / bossMax;
+        }
+    }
+    //0〜1に収める
+    if (bossBatteryRate < 0.0f) { bossBatteryRate = 0.0f; }
+    if (bossBatteryRate > 1.0f) { bossBatteryRate = 1.0f; }
 
     //電力残量表示
     swprintf_s(buffer[PlayerBattery], 32, L"%.1f", player->GetBattery());

@@ -6,6 +6,7 @@ using namespace std::chrono;
 class Player;
 class Game;
 class Generator;
+class UnitManager;
 
 class UI : public IGameObject
 {
@@ -68,4 +69,7 @@ private:
     TextPopupManager m_textPopupManager;
 
     Generator* generator = nullptr;
+    UnitManager* unitManager = nullptr;
+
+    float bossBatteryRate = 1.0f;   //ボスの残量の割合(0〜1)
 };
