@@ -5,17 +5,10 @@
 
 Player::Player()
 {
-	//アニメーションクリップをロードする。
-	animationClips[enAnimationClip_Idle].Load("Assets/animData/idle.tka");
-	animationClips[enAnimationClip_Idle].SetLoopFlag(true);
-	animationClips[enAnimationClip_Walk].Load("Assets/animData/walk.tka");
-	animationClips[enAnimationClip_Walk].SetLoopFlag(true);
-	animationClips[enAnimationClip_run ].Load("Assets/animData/run.tka");
-	animationClips[enAnimationClip_run ].SetLoopFlag(true);
-	animationClips[enAnimationClip_Jump].Load("Assets/animData/jump.tka");
-	animationClips[enAnimationClip_Jump].SetLoopFlag(false);
-	//ユニティちゃんのモデルを読み込む。
-	modelRender.Init("Assets/modelData/unityChan.tkm", animationClips, enAnimationClip_Num, enModelUpAxisY);
+	//プレイヤーモデルの読み込み
+	modelRender.Init("Assets/modelData/Unit/player_cube_normal.tkm");
+	//modelRender.Init("Assets/modelData/Unit/player_cube_emp.tkm");
+	//modelRender.Init("Assets/modelData/Unit/player_cube_drain.tkm");
 
 	//初期地点設定
 	position = { 0.0f,0.0f,3800.0f };
@@ -49,9 +42,6 @@ void Player::Update()
 
 	Move();               //移動処理
 	Rotation();           //回転処理
-	ManageState();	      //ステート管理
-	PlayAnimation();      //アニメーションの再生
-
 
 	//バッテリー有り
 	if (m_playerBattery > 0)
@@ -140,46 +130,6 @@ void Player::Rotation()
 		//絵描きさんに回転を教える。
 		modelRender.SetRotation(rotation);
 	}
-}
-//ステート管理。
-void Player::ManageState()
-{
-	//地面に付いていなかったら。
-	if (characterController.IsOnGround() == false)
-	{
-		//ステートを1(ジャンプ中)にする。
-		playerState = 1;
-		return;
-	}
-
-	//地面に付いていたら。
-	//xかzの移動速度があったら(スティックの入力があったら)。
-	if (fabsf(moveSpeed.x) >= 0.001f || fabsf(moveSpeed.z) >= 0.001f)
-	{
-		//ステートを3(走り)にする
-		if (g_pad[0]->IsPress(enButtonB)) {
-			playerState = 3;
-		}
-		//ステートを2(歩き)にする。
-		else {
-			playerState = 2;
-		}
-	}
-	//xとzの移動速度が無かったら(スティックの入力が無かったら)。
-	else
-	{
-		//ステートを0(待機)にする。
-		playerState = 0;
-	}
-}
-//アニメーション再生
-void Player::PlayAnimation()
-{
-	switch (playerState) {
-	case 0:modelRender.PlayAnimation(enAnimationClip_Idle);break; //0(待機)
-	case 1:modelRender.PlayAnimation(enAnimationClip_Jump);break; //1(ジャンプ中)
-	case 2:modelRender.PlayAnimation(enAnimationClip_Walk);break; //2(歩き)
-	case 3:modelRender.PlayAnimation(enAnimationClip_run); break;}//3(走り)
 }
 //バッテリー回復
 void Player::AddBattery(float value) {

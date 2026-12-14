@@ -27,8 +27,6 @@ public:
 	//更新処理
 	void Move();         //移動処理
 	void Rotation();     //回転処理
-	void ManageState();  //ステート管理
-	void PlayAnimation();//アニメーションの再生
 	//バッテリー
 	//回復
 	void AddBattery(float value);
@@ -87,7 +85,6 @@ private:
 	Vector3 moveSpeed;          //移動速度
 	Quaternion rotation;        //回転
 
-	AnimationClip animationClips[enAnimationClip_Num];  //アニメーションクリップ。
 	CharacterController characterController;            //キャラクターコントローラー。
 		                            
 	int playerState = 0;                                //プレイヤーのステート(状態)を表す変数。
