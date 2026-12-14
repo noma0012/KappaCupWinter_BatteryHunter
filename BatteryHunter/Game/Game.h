@@ -2,6 +2,8 @@
 
 #include "Level3DRender/LevelRender.h"
 #include "UnitManager.h"
+#include "nature/SkyCube.h"
+#include "graphics/RenderingEngine.h"
 
 using namespace std;
 
@@ -12,6 +14,8 @@ class GameClear;
 class UI;
 class UnitManager;
 class Generator;
+class BulletManager;
+class BatteryManager;
 
 class Game : public IGameObject
 {
@@ -26,14 +30,26 @@ public:
 	//空生成
 	void InitSky();
 	
+public:
+	//タイトルで作成したオブジェクトの引継ぎ
+	void SetBackGround(BackGround* bg) { background_Ins = bg; }
+	void SetCamera(GameCamera* camera) { camera_Ins = camera; }
+	void SetSkyCube(SkyCube* sky) { m_skyCube = sky; }
+	void SetBulletManager(BulletManager* m) { bulletManager_Ins = m; }
+	void SetBatteryManager(BatteryManager* m) { batteryManager_Ins = m; }
+	void SetGenerator(Generator* g) { generator_Ins = g; }
+private:
+	//nullptrで初期化しておく(引き継ぎ有無の判定に使う)
+	BackGround* background_Ins = nullptr;
+	GameCamera* camera_Ins = nullptr;
+	BulletManager* bulletManager_Ins = nullptr;
+	BatteryManager* batteryManager_Ins = nullptr;
 private:
 
 	ModelRender m_modelRender;
 	Vector3 m_pos;
 
 	//インスタンス
-	BackGround* background_Ins;
-	GameCamera* camera_Ins;
 	Player*     player_Ins;
 	UI*         ui_Ins;
 	GameClear* gameclear_Ins;

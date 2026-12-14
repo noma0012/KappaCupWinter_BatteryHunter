@@ -18,20 +18,17 @@
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 void Game::InitSky()
 {
-	//既存のスカイキューブを削除
-	DeleteGO(m_skyCube);
-
-	//新しいスカイキューブを生成
-	m_skyCube = NewGO<SkyCube>(0,"skycube");
-
-	//スカイキューブ自体の明るさ
-	//1.0f = 標準
-	//2.0f = 明るい
-	m_skyCube->SetLuminance(0.5f);
-
-	//空の種類を設定
-	m_skyCube->SetType(enSkyCubeType_Night);
-
+	//タイトルから引き継いでいなければ作る
+	if (m_skyCube == nullptr) {
+		//新しいスカイキューブを生成
+		m_skyCube = NewGO<SkyCube>(0, "skycube");
+		//スカイキューブ自体の明るさ
+		//1.0f = 標準
+		//2.0f = 明るい
+		m_skyCube->SetLuminance(0.5f);
+		//空の種類を設定
+		m_skyCube->SetType(enSkyCubeType_Night);
+	}
 	//━━━━━━━━━━━━━━━━━━━━━━
 	// 環境光(IBL)設定
 	// 空のテクスチャを利用して
@@ -84,10 +81,14 @@ bool Game::Start()
 	///ボックスのみで構成する
 	///━━━━━━━━━━━
 
-	//ステージオブジェクト作成
-	background_Ins = NewGO<BackGround>(0, "background");
+	//ステージオブジェクト作成(引き継ぎがなければ作る)
+	if (background_Ins == nullptr) {
+		background_Ins = NewGO<BackGround>(0, "background");
+	}
 	//カメラオブジェクト作成
-	camera_Ins = NewGO<GameCamera>(0, "gamecamera");
+	if (camera_Ins == nullptr) {
+		camera_Ins = NewGO<GameCamera>(0, "gamecamera");
+	}
 	//プレイヤーオブジェクト作成
 	player_Ins = NewGO<Player>(0, "player");
 
@@ -102,11 +103,17 @@ bool Game::Start()
 	unitManager_Ins->SpawnUnit(Type::Boss, 0.0f, 0.0f, -3500.0f);
 
 	//弾管理オブジェクト作成
-	NewGO<BulletManager>(0, "bulletManager");
+	if (bulletManager_Ins == nullptr) {
+		bulletManager_Ins = NewGO<BulletManager>(0, "bulletManager");
+	}
 	//バッテリー管理オブジェクト作成
-	NewGO<BatteryManager>(0, "batteryManager");
+	if (batteryManager_Ins == nullptr) {
+		batteryManager_Ins = NewGO<BatteryManager>(0, "batteryManager");
+	}
 	//発電機オブジェクト作成
-	generator_Ins = NewGO< Generator>(0, "generator");
+	if (generator_Ins == nullptr) {
+		generator_Ins = NewGO<Generator>(0, "generator");
+	}
 	//画面UI作成(一番下に配置)
 	ui_Ins = NewGO<UI>(0, "ui");
 	return true;
@@ -122,6 +129,8 @@ Game::~Game() {
 	DeleteGO(unitManager_Ins);
 	DeleteGO(generator_Ins);
 	DeleteGO(m_skyCube);
+	DeleteGO(bulletManager_Ins);
+	DeleteGO(batteryManager_Ins);
 
 }
 void Game::Update()

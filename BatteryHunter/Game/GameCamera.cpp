@@ -12,21 +12,25 @@ GameCamera::~GameCamera()
 }
 bool GameCamera::Start()
 {
-	//注視点から視点までのベクトルを設定。
-	m_toCameraPos.Set(0.0f, 125.0f, -250.0f);
 	//プレイヤーのインスタンスを探す。
 	m_player = FindGO<Player>("player");
 
-	//初期カメラ位置変更
-	Vector3 forward =
-		m_player->GetForward();
+	//タイトルモードのときはPlayerがいないので、Player依存の初期化をしない
+	if (m_player != nullptr) {
+		//注視点から視点までのベクトルを設定。
+		m_toCameraPos.Set(0.0f, 125.0f, -250.0f);
+		//初期カメラ位置変更
+		Vector3 forward =
+			m_player->GetForward();
 
-	m_toCameraPos =
-	{
-		-forward.x * 250.0f,
-		 125.0f,
-		-forward.z * 250.0f
-	};
+		m_toCameraPos =
+		{
+			-forward.x * 250.0f,
+			 125.0f,
+			-forward.z * 250.0f
+		};
+	}
+
 
 	//カメラのニアクリップとファークリップを設定する。
 	g_camera3D->SetNear(1.0f);
@@ -36,6 +40,30 @@ bool GameCamera::Start()
 }
 void GameCamera::Update()
 {
+	if (m_isTitleMode) {
+		UpdateTitleCamera();
+		return;		//通常のカメラ処理は行わない
+	}
+	//Playerを引き継ぎ後に取得し直す
+	if (m_player == nullptr) {
+		m_player = FindGO<Player>("player");
+		if (m_player == nullptr) {
+			return;		//まだPlayerがいない
+		}
+		//ここで、Start()で飛ばしたPlayer依存の初期化を行う
+		//注視点から視点までのベクトルを設定。
+		m_toCameraPos.Set(0.0f, 125.0f, -250.0f);
+		//初期カメラ位置変更
+		Vector3 forward =
+			m_player->GetForward();
+
+		m_toCameraPos =
+		{
+			-forward.x * 250.0f,
+			 125.0f,
+			-forward.z * 250.0f
+		};
+	}
 	//カメラを更新。
 	//注視点を計算する。
 	Vector3 target = m_player->GetPosition();
@@ -78,5 +106,19 @@ void GameCamera::Update()
 	g_camera3D->SetPosition(pos);
 
 	//カメラの更新。
+	g_camera3D->Update();
+}
+//タイトル用回転モード
+void GameCamera::UpdateTitleCamera()
+{
+	m_angle += m_rotSpeed * g_gameTime->GetFrameDeltaTime();
+
+	Vector3 pos;
+	pos.x = m_center.x + m_radius * cosf(m_angle);
+	pos.y = m_height;
+	pos.z = m_center.z + m_radius * sinf(m_angle);
+
+	g_camera3D->SetPosition(pos);
+	g_camera3D->SetTarget(m_center);
 	g_camera3D->Update();
 }
