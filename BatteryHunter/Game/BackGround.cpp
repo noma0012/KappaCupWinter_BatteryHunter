@@ -1,6 +1,11 @@
 #include "stdafx.h"
 #include "BackGround.h"
 //ステージを管理するクラス
+bool BackGround::Start()
+{
+	ApplySky();
+	return true;
+}
 BackGround::BackGround()
 {
 	//コメントアウトする。
@@ -17,19 +22,76 @@ BackGround::BackGround()
 
 	for (int i = 0; i < Max; i++) {
 		modelRender[i].Update();
-		physicsStaticObject[i].CreateFromModel(modelRender[i].GetModel(), modelRender[i].GetModel().GetWorldMatrix());
 	}
+	//当たり判定は内外に合わせて作る
+	UpdatePhysics();
 }
 
 BackGround::~BackGround()
 {
-
+	if (m_skyCube != nullptr) {
+		DeleteGO(m_skyCube);
+		m_skyCube = nullptr;
+	}
+}
+void BackGround::SetInside(bool isInside)
+{
+	m_isInside = isInside;
+	UpdatePhysics();
+	ApplySky();
 }
 
+void BackGround::ApplySky()
+{
+	if (!m_isInside) {
+		//外側:空がなければ作る
+		if (m_skyCube == nullptr) {
+			m_skyCube = NewGO<SkyCube>(0, "skycube");
+			m_skyCube->SetLuminance(0.5f);
+			m_skyCube->SetType(enSkyCubeType_Night);
+		}
+	}
+	else {
+		//内側:空があれば消す
+		if (m_skyCube != nullptr) {
+			DeleteGO(m_skyCube);
+			m_skyCube = nullptr;	//忘れると二重削除になる
+		}
+	}
+}
+void BackGround::SetPhysics(int index, bool isOn)
+{
+	if (isOn && !m_physicsOn[index]) {
+		physicsStaticObject[index].CreateFromModel(
+			modelRender[index].GetModel(),
+			modelRender[index].GetModel().GetWorldMatrix());
+		m_physicsOn[index] = true;
+	}
+	else if (!isOn && m_physicsOn[index]) {
+		physicsStaticObject[index].Release();
+		m_physicsOn[index] = false;
+	}
+}
+
+void BackGround::UpdatePhysics()
+{
+	bool isOutside = !m_isInside;
+
+	//外側:ステージ・シールド・外装
+	SetPhysics(stage, isOutside);
+	SetPhysics(shield, isOutside);
+	SetPhysics(gaiso_building, isOutside);
+	//内側:部屋
+	SetPhysics(room_complete, m_isInside);
+}
 void BackGround::Render(RenderContext& rc)
 {
-	modelRender[stage].Draw(rc);
-	modelRender[shield].Draw(rc);
-	modelRender[gaiso_building].Draw(rc);
-	modelRender[room_complete].Draw(rc);
+	if (!m_isInside) {
+		modelRender[stage].Draw(rc);
+		modelRender[shield].Draw(rc);
+		modelRender[gaiso_building].Draw(rc);
+	}
+	else {
+		modelRender[room_complete].Draw(rc);
+	}
 }

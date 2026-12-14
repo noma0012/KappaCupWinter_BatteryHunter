@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #include "GameCamera.h"
 #include "Player.h"
+#include "BackGround.h"
+
 //カメラを管理するクラス
 GameCamera::GameCamera()
 {
@@ -35,6 +37,15 @@ bool GameCamera::Start()
 	//カメラのニアクリップとファークリップを設定する。
 	g_camera3D->SetNear(1.0f);
 	g_camera3D->SetFar(25000.0f);
+
+	//ばねカメラの初期化。
+	m_springCamera.Init(
+		*g_camera3D,	//ばねカメラの処理を行うカメラ
+		1000.0f,		//カメラの移動速度の最大値
+		true,			//地形とのあたり判定を取るか
+		5.0f			//カメラの球体コリジョンの半径
+	);
+	m_springInited = true;
 
 	return true;
 }
@@ -101,24 +112,36 @@ void GameCamera::Update()
 
 	//視点を計算する。
 	Vector3 pos = target + m_toCameraPos;
-	//メインカメラに注視点と視点を設定する。
-	g_camera3D->SetTarget(target);
-	g_camera3D->SetPosition(pos);
 
-	//カメラの更新。
-	g_camera3D->Update();
+	//ばねカメラに注視点と視点を設定する。
+	m_springCamera.SetPosition(pos);
+	m_springCamera.SetTarget(target);
+
+	//ばねカメラを更新する。
+	m_springCamera.Update();
 }
-//タイトル用回転モード
+//タイトル用カメラ
 void GameCamera::UpdateTitleCamera()
 {
+	//BackGroundを探す(最初の1回だけ)
+	if (m_background == nullptr) {
+		m_background = FindGO<BackGround>("background");
+	}
+	bool isInside = (m_background != nullptr) && m_background->IsInside();
+
+	//内外に合わせて設定を選ぶ
+	float   radius = isInside ? m_radiusInside : m_radiusOutside;
+	float   height = isInside ? m_heightInside : m_heightOutside;
+	Vector3 center = isInside ? m_centerInside : m_centerOutside;
+
 	m_angle += m_rotSpeed * g_gameTime->GetFrameDeltaTime();
 
 	Vector3 pos;
-	pos.x = m_center.x + m_radius * cosf(m_angle);
-	pos.y = m_height;
-	pos.z = m_center.z + m_radius * sinf(m_angle);
+	pos.x = center.x + radius * cosf(m_angle);
+	pos.y = height;
+	pos.z = center.z + radius * sinf(m_angle);
 
 	g_camera3D->SetPosition(pos);
-	g_camera3D->SetTarget(m_center);
+	g_camera3D->SetTarget(center);
 	g_camera3D->Update();
 }
