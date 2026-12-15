@@ -971,7 +971,20 @@ float Unit::DrainBattery(float amount)
 	battery -= take;
 	return take;
 }
-
+//電力回復
+void Unit::RecoverBattery(float amount)
+{
+	if (param == nullptr) { return; }
+	battery += amount;
+	if (battery > param->battery) { battery = param->battery; }
+}
+//電力消費
+bool Unit::UseBattery(float amount)
+{
+	if (battery < amount) { return false; }
+	battery -= amount;
+	return true;
+}
 #pragma endregion
 
 #pragma region 充電

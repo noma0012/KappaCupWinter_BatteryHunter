@@ -134,6 +134,10 @@ public:
 	{
 		return stunTimer > 0.0f;
 	}
+	//電力回復(上限まで)
+	void RecoverBattery(float amount);
+	//電力消費(足りなければ消費せず false)
+	bool UseBattery(float amount);
 private:
 #pragma region 初期化
 

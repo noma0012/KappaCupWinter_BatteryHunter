@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "UnitManager.h"
 #include "Unit.h"
+#include "Generator.h"
 //ユニット管理クラス
 UnitManager::UnitManager()
 {
@@ -107,6 +108,9 @@ void UnitManager::Update()
     AssignJobs();
 
     BuildGrid();
+
+    //ユニット生産
+    UpdateProduction();
 }
 //生成
 Unit* UnitManager::SpawnUnit(Type type,float x,float y,float z)
@@ -692,4 +696,108 @@ void UnitManager::HideBossEffects()
     m_rings[0].visible = false;
     m_rings[1].visible = false;
     m_absorbLines.clear();
+}
+//種類ごとの数(停止中も枠を使うので含める)
+int UnitManager::CountUnits(Type type) const
+{
+    int count = 0;
+    for (auto unit : m_units)
+    {
+        if (unit->GetType() == type) { count++; }
+    }
+    return count;
+}
+//出現位置(マップ外周寄りの円周上)
+Vector3 UnitManager::GetSpawnPosition() const
+{
+    const float angle = (rand() % 3600) / 3600.0f * 2.0f * 3.14159265f;
+    const float radius = 3000.0f + (float)(rand() % 700);
+    return Vector3(cosf(angle) * radius, 0.0f, sinf(angle) * radius);
+}
+//通常ユニット生産(基本・充電)
+bool UnitManager::TryProduceNormal()
+{
+    const bool wantCharger = (m_normalCount % CHARGER_EVERY) == (CHARGER_EVERY - 1);
+    Type type = wantCharger ? Type::Charger : Type::Basic;
+
+    auto isFull = [this](Type t)
+        {
+            if (t == Type::Basic) { return CountUnits(t) >= LIMIT_BASIC; }
+            if (t == Type::Charger) { return CountUnits(t) >= LIMIT_CHARGER; }
+            return true;
+        };
+
+    //上限なら、もう一方の種類を試す
+    if (isFull(type))
+    {
+        type = (type == Type::Basic) ? Type::Charger : Type::Basic;
+        if (isFull(type)) { return false; } //両方上限なら生産停止
+    }
+
+    const Vector3 pos = GetSpawnPosition();
+    SpawnUnit(type, pos.x, pos.y, pos.z);
+    m_normalCount++;
+    return true;
+}
+//特殊ユニット生産(修理)
+bool UnitManager::TryProduceSpecial(bool generatorRunning)
+{
+    //上限
+    if (CountUnits(Type::Repair) >= LIMIT_REPAIR) { return false; }
+
+    //停止中はボスの電力を消費(足りなければ待つ。ボス不在なら消費なし)
+    if (!generatorRunning && bossUnit != nullptr)
+    {
+        const float cost = GetParam(Type::Boss).battery * SPECIAL_POWER_COST_RATE;
+        if (!bossUnit->UseBattery(cost)) { return false; }
+    }
+
+    const Vector3 pos = GetSpawnPosition();
+    SpawnUnit(Type::Repair, pos.x, pos.y, pos.z);
+    return true;
+}
+//ユニット生産
+void UnitManager::UpdateProduction()
+{
+    if (m_generator == nullptr)
+    {
+        m_generator = FindGO<Generator>("generator");
+        if (m_generator == nullptr) { return; }
+    }
+
+    const float dt = g_gameTime->GetFrameDeltaTime();
+    const bool running = (m_generator->GetState() == GeneratorState::Running);
+
+    //起動中はボスの電力が回復(停止中は回復しない)
+    if (running && bossUnit != nullptr && bossUnit->GetStatus() != Status::Stop)
+    {
+        bossUnit->RecoverBattery(
+            GetParam(Type::Boss).battery * POWER_RECOVER_RATE * dt);
+    }
+
+    //----- 通常ユニット(起動中のみ) -----
+    if (running)
+    {
+        m_normalTimer += dt;
+        if (m_normalTimer >= NORMAL_INTERVAL)
+        {
+            //成功したらリセット。上限のときは待機して、空いたらすぐ生産
+            if (TryProduceNormal()) { m_normalTimer = 0.0f; }
+            else { m_normalTimer = NORMAL_INTERVAL; }
+        }
+    }
+    else
+    {
+        //停止中は止める(再起動直後にまとめて出ないようにリセット)
+        m_normalTimer = 0.0f;
+    }
+
+    //----- 特殊ユニット -----
+    const float interval = running ? SPECIAL_INTERVAL_RUN : SPECIAL_INTERVAL_STOP;
+    m_specialTimer += dt;
+    if (m_specialTimer >= interval)
+    {
+        if (TryProduceSpecial(running)) { m_specialTimer = 0.0f; }
+        else { m_specialTimer = interval; }
+    }
 }

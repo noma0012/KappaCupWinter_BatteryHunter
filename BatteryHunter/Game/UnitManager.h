@@ -1,5 +1,6 @@
 #pragma once
 class Unit;
+class Generator;
 #include <unordered_map>
 #include <cmath>
 
@@ -163,7 +164,8 @@ public:
 	void AddAbsorbLine(const Vector3& from, const Vector3& to);
 	//ボスの見た目をすべて消す
 	void HideBossEffects();
-
+	//ユニット生産(発電機の状態で変わる)
+	void UpdateProduction();
 	struct RingData
 	{
 		bool visible = false;
@@ -184,6 +186,27 @@ private:
 	//待機ユニット
 	std::vector<Unit*>m_idleChargers;
 	std::vector<Unit*>m_idleRepairs;
+	//--------生産--------
+	int CountUnits(Type type) const;
+	bool TryProduceNormal();
+	bool TryProduceSpecial(bool generatorRunning);
+	Vector3 GetSpawnPosition() const;
+
+	Generator* m_generator = nullptr;
+	float m_normalTimer = 0.0f;
+	float m_specialTimer = 0.0f;
+	int   m_normalCount = 0;
+
+	//生産の調整用
+	static constexpr float NORMAL_INTERVAL = 5.0f;          //通常ユニット(起動中)
+	static constexpr float SPECIAL_INTERVAL_RUN = 10.0f;    //特殊ユニット(起動中)
+	static constexpr float SPECIAL_INTERVAL_STOP = 15.0f;   //特殊ユニット(停止中)
+	static constexpr float SPECIAL_POWER_COST_RATE = 0.05f; //停止中の生産1回: 最大電力の5%
+	static constexpr float POWER_RECOVER_RATE = 0.10f;      //起動中の回復: 毎秒 最大電力の10%
+	static constexpr int   CHARGER_EVERY = 4;               //4体に1体が充電ユニット
+	static constexpr int   LIMIT_BASIC = 100;
+	static constexpr int   LIMIT_CHARGER = 20;
+	static constexpr int   LIMIT_REPAIR = 20;
 
 	//種別パラメーター
 	UnitParam m_unitParam[(int)Type::Max];
