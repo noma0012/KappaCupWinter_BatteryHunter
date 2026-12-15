@@ -10,6 +10,7 @@ public:
 	~Bullet();
 	void Update();                  //更新処理
 	void Render(RenderContext& rc); //描画処理
+	void Init(Player::BulletType type); //種類ごとのモデル読み込み
 	///━━━━━━━━━━━━━━
 	/// 発射
 	///
@@ -54,4 +55,5 @@ private:
 	std::vector<Unit*> m_nearUnitsCache;
 
 	UnitManager* m_unitManager = nullptr;
+	Player* m_player = nullptr;
 };

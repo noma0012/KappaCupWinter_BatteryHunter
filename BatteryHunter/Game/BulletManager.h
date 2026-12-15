@@ -4,8 +4,12 @@
 class BulletManager:public IGameObject
 {
 public:
-	//最大弾数
-	static const int MAX_BULLET = 100;
+	//種類ごとの最大弾数
+	static const int MAX_NORMAL = 40;
+	static const int MAX_EMP = 10;
+	static const int MAX_DRAIN = 20;
+	//最大弾数(合計70)
+	static const int MAX_BULLET = MAX_NORMAL + MAX_EMP + MAX_DRAIN;
 public:
 	BulletManager();
 	~BulletManager();

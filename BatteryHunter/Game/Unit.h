@@ -117,6 +117,23 @@ public:
 	/// 仕事設定
 	/// </summary>
 	void SetJob(JobType jobType);
+	/// <summary>
+	/// EMP: 一定時間行動を止める
+	/// </summary>
+	void Stun(float time);
+
+	/// <summary>
+	/// ドレイン: バッテリーを吸われる(実際に吸えた量を返す)
+	/// </summary>
+	float DrainBattery(float amount);
+
+	/// <summary>
+	/// 気絶中か
+	/// </summary>
+	bool IsStunned() const
+	{
+		return stunTimer > 0.0f;
+	}
 private:
 #pragma region 初期化
 
@@ -281,6 +298,8 @@ private:
 	float stopTimer = 0.0f;
 	//修理
 	float repairTimer = 0.0f;
+	//EMP気絶
+	float stunTimer = 0.0f;
 
 	///--------------------
 	///　　   充電

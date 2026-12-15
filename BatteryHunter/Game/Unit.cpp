@@ -108,6 +108,14 @@ void Unit::Update()
 		ResetBossAction();
 	}
 
+	//EMPで気絶中
+	if (stunTimer > 0.0f)
+	{
+		stunTimer -= g_gameTime->GetFrameDeltaTime();
+		PushPlayer();
+		return;
+	}
+
 	//緊急充電で停止中
 	if (frozen)
 	{
@@ -943,6 +951,25 @@ void Unit::SelfRepair()
 void Unit::SetJob(JobType jobType)
 {
 	currentJob = jobType;
+}
+//EMP: 気絶
+void Unit::Stun(float time)
+{
+	//ボスは無効(攻撃が止まると強すぎるため)
+	if (IsBoss()) { return; }
+	//機能停止中は不要
+	if (status == Status::Stop) { return; }
+	//重ねがけで延びず、長いほうを優先
+	if (time > stunTimer) { stunTimer = time; }
+}
+//ドレイン: バッテリーを吸われる
+float Unit::DrainBattery(float amount)
+{
+	if (battery <= 0.0f) { return 0.0f; }
+	float take = amount;
+	if (take > battery) { take = battery; }
+	battery -= take;
+	return take;
 }
 
 #pragma endregion

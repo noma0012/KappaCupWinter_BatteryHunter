@@ -5,17 +5,22 @@
 
 Player::Player()
 {
-	//プレイヤーモデルの読み込み
-	modelRender.Init("Assets/modelData/Unit/player_cube_normal.tkm");
-	//modelRender.Init("Assets/modelData/Unit/player_cube_emp.tkm");
-	//modelRender.Init("Assets/modelData/Unit/player_cube_drain.tkm");
+	//プレイヤーモデルの読み込み(BulletTypeと同じ並び)
+	m_modelRenders[(int)BulletType::Normal].Init("Assets/modelData/Unit/player_cube_normal.tkm");
+	m_modelRenders[(int)BulletType::EMP].Init("Assets/modelData/Unit/player_cube_emp.tkm");
+	m_modelRenders[(int)BulletType::Drain].Init("Assets/modelData/Unit/player_cube_drain.tkm");
 
 	//初期地点設定
 	position = { 0.0f,0.0f,3800.0f };
-	modelRender.SetPosition(position);
 	//初期回転方向設定
 	rotation.SetRotationDegY(180.0f);
-	modelRender.SetRotation(rotation);
+
+	//3つとも初期位置・回転を反映
+	for (auto& m : m_modelRenders)
+	{
+		m.SetPosition(position);
+		m.SetRotation(rotation);
+	}
 
 	//キャラコンを初期化
 	characterController.Init(25.0f, 75.0f, position);
@@ -35,7 +40,7 @@ Player::~Player()
 {
 
 }
-//更新処理。
+//更新処理
 void Player::Update()
 {
 	if (ui == nullptr) { ui = FindGO<UI>("ui"); }
@@ -60,7 +65,11 @@ void Player::Update()
 		m_isDead = true;
 	}
 
-	modelRender.Update(); //絵描きさんの更新処理
+	//現在の弾に合ったキューブだけ更新
+	ModelRender& cube = m_modelRenders[(int)m_bulletType];
+	cube.SetPosition(position);
+	cube.SetRotation(rotation);
+	cube.Update();
 }
 //移動処理
 void Player::Move()
@@ -115,9 +124,6 @@ void Player::Move()
 
 	//キャラクターコントローラーを使って座標を移動させる。
 	position = characterController.Execute(moveSpeed, 1.0f / 60.0f);
-
-	//絵描きさんに座標を教える。
-	modelRender.SetPosition(position);
 }
 //回転処理
 void Player::Rotation()
@@ -127,8 +133,6 @@ void Player::Rotation()
 	{
 		//キャラクターの方向を変える。
 		rotation.SetRotationYFromDirectionXZ(moveSpeed);
-		//絵描きさんに回転を教える。
-		modelRender.SetRotation(rotation);
 	}
 }
 //バッテリー回復
@@ -178,20 +182,9 @@ void Player::GetCoreBattery()
 	m_playerBattery = m_playerBatteryMax;
 }
 //弾切り替え
-void Player::NextBullet() 
+void Player::NextBullet()
 {
-	switch (m_bulletType)
-	{
-	case BulletType::Normal:
-		m_bulletType = BulletType::EMP;
-		break;
-	case BulletType::EMP:
-		m_bulletType = BulletType::Drain;
-		break;
-	case BulletType::Drain:
-		m_bulletType = BulletType::Normal;
-		break;
-	}
+	m_bulletType = (BulletType)(((int)m_bulletType + 1) % (int)BulletType::Count);
 }
 //射撃
 void Player::Shoot()
@@ -206,32 +199,41 @@ void Player::Shoot()
 
 	Vector3 forward = GetForward();
 
+	//プレイヤーの右方向(GetForwardと同じ方法で回転を適用)
+	Vector3 right = { 1.0f,0.0f,0.0f };
+	rotation.Apply(right);
+
+	const float sideOffset = 45.0f;  //左右: 大きいほど左右に離れる
+	const float forwardOffset = 30.0f;  //前後: 大きいほど前に出る
+	const float aimDistance = 800.0f;  //弾道が交差する距離
+
+	float side = m_isShotRight ? 1.0f : -1.0f;
+
 	//銃口位置
 	Vector3 muzzlePos = position;
-	muzzlePos += forward * 60.0f;
-	muzzlePos.y += 40.0f;
+	muzzlePos += forward * forwardOffset;
+	muzzlePos += right * (sideOffset * side);
+	muzzlePos.y += 65.0f;//高さ
+	
+	//正面の一点に向けて撃つ(狙いの中心に当たる)
+	Vector3 aimPoint = position + forward * aimDistance;
+	aimPoint.y += 40.0f;
+	Vector3 shotDir = aimPoint - muzzlePos;
+	shotDir.Normalize();
 
-	bulletManager->Fire(
-		muzzlePos,
-		forward,
-		m_bulletType
-	);
+	bool fired = bulletManager->Fire(muzzlePos, shotDir, m_bulletType);
+	if (!fired) { return; }
+
+	//左右を入れ替える
+	m_isShotRight = !m_isShotRight;
 
 	m_shotTimer = m_shotInterval;
 
 	switch (m_bulletType)
 	{
-	case Player::BulletType::Normal:
-		ConsumeBattery(0.1f);
-		break;
-
-	case Player::BulletType::EMP:
-		ConsumeBattery(0.5f);
-		break;
-
-	case Player::BulletType::Drain:
-		ConsumeBattery(0.3f);
-		break;
+	case Player::BulletType::Normal: ConsumeBattery(0.1f); break;
+	case Player::BulletType::EMP:    ConsumeBattery(0.5f); break;
+	case Player::BulletType::Drain:  ConsumeBattery(0.3f); break;
 	}
 }
 //前方向取得
@@ -244,6 +246,5 @@ Vector3 Player::GetForward() const
 //描画処理。
 void Player::Render(RenderContext& rc)
 {
-	//ユニティちゃんを描画する。
-	modelRender.Draw(rc);
+	m_modelRenders[(int)m_bulletType].Draw(rc);
 }

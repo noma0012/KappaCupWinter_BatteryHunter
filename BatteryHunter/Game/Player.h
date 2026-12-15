@@ -9,7 +9,8 @@ public:
 	enum class BulletType {
 		Normal, //通常弾
 		EMP,    //EMP弾
-		Drain   //ドレイン弾
+		Drain,  //ドレイン弾
+		Count   //種類の数(弾ではない。常に最後に置く)
 	};
 	//アニメーション
 	enum EnAnimationClip {
@@ -79,7 +80,7 @@ public:
 	float m_playerBatteryMax = 100.0f;  //バッテリー容量
 private:
 	//モデル
-	ModelRender modelRender;
+	ModelRender m_modelRenders[(int)BulletType::Count];
 
 	Vector3 position;			//座標
 	Vector3 moveSpeed;          //移動速度
@@ -93,6 +94,7 @@ private:
 	bool m_isEscape = false;       //脱出済み
 	bool m_isDead = false;         //失敗判定・死亡
 	bool m_isTimeOver = false;     //時間切れ　コア取得後制限時間を超えた場合に使用
+	bool m_isShotRight = false;    //次に撃つのが右手かどうか
 	//現在装備中の弾
 	BulletType m_bulletType = BulletType::Normal;
 	//射撃

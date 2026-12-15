@@ -3,7 +3,14 @@
 
 BulletManager::BulletManager()
 {
-
+	//弾ごとに種類を決めて、その種類のモデルを読み込む
+	for (int i = 0; i < MAX_BULLET; i++)
+	{
+		Player::BulletType type = Player::BulletType::Normal;
+		if (i >= MAX_NORMAL + MAX_EMP) { type = Player::BulletType::Drain; }
+		else if (i >= MAX_NORMAL) { type = Player::BulletType::EMP; }
+		m_bullets[i].Init(type);
+	}
 }
 BulletManager::~BulletManager()
 {
@@ -46,33 +53,44 @@ bool BulletManager::Fire(
 )
 {
 	//発射間隔中(クールタイム)
-	if(m_shotTimer > 0.0f)
+	if (m_shotTimer > 0.0f)
 	{
 		return false;
 	}
-	//弾種ごとの間隔
+
+	//この種類の弾の範囲だけ探す
+	int begin = 0;
+	int end = MAX_NORMAL;
+	float interval = 0.15f;
 	switch (type)
 	{
 	case Player::BulletType::Normal:
-		m_shotTimer = 0.15;
+		begin = 0;
+		end = MAX_NORMAL;
+		interval = 0.15f;
 		break;
 	case Player::BulletType::EMP:
-		m_shotTimer = 1.0f;
+		begin = MAX_NORMAL;
+		end = MAX_NORMAL + MAX_EMP;
+		interval = 1.0f;
 		break;
 	case Player::BulletType::Drain:
-		m_shotTimer = 0.5f;
+		begin = MAX_NORMAL + MAX_EMP;
+		end = MAX_BULLET;
+		interval = 0.5f;
 		break;
+	default:
+		return false;
 	}
+
 	//空きを探す
-	for (int i = 0; i < MAX_BULLET; i++)
+	for (int i = begin; i < end; i++)
 	{
 		if (!m_bullets[i].IsActive())
 		{
-			m_bullets[i].Fire(
-				pos,
-				dir,
-				type
-			);
+			m_bullets[i].Fire(pos, dir, type);
+			//撃てたときだけクールタイムを開始する
+			m_shotTimer = interval;
 			return true;
 		}
 	}
