@@ -179,9 +179,14 @@ namespace nsK2EngineLow {
 		m_descriptorHeap.Commit();
 	}
 	
-	void ComputeAnimationVertexBuffer::Dispatch(RenderContext& rc, const Matrix& worldMatrix, int numInstance)
+	void ComputeAnimationVertexBuffer::Dispatch(
+		RenderContext& rc, const Matrix& worldMatrix, int numInstance, bool isInstancing)
 	{
 		BeginGPUEvent("ComputeAnimationVertexBuffer");
+
+		// 最大数(バッファ容量)を超えないようにする。
+		if (numInstance > m_numInstance) { numInstance = m_numInstance; }
+		if (numInstance < 0) { numInstance = 0; }
 
 		if (!m_isFirstDispatch) {
 			for (int meshNo = 0; meshNo < m_numMesh; meshNo++) {
@@ -190,30 +195,33 @@ namespace nsK2EngineLow {
 					D3D12_RESOURCE_STATE_GENERIC_READ,
 					D3D12_RESOURCE_STATE_UNORDERED_ACCESS
 				);
-			}			
+			}
 		}
 		if (m_boneMatrixArray) {
-			// ボーン行列が指定されている。
 			m_boneMatricesStructureBuffer.Update(m_boneMatrixArray);
 		}
-		// アニメーション済み頂点の計算処理をディスパッチ
-		for (int meshNo = 0; meshNo < m_numMesh; meshNo++) {
-			auto& mesh = m_meshArray[meshNo];
-			rc.SetComputeRootSignature(mesh.m_rootSignature);
-			rc.SetComputeDescriptorHeap(m_descriptorHeap);
-			rc.SetPipelineState(mesh.m_pipelineState);
-			const int numVertex = mesh.m_vertexBuffer.GetNumVertex();
-			const int numThreadGroup_x = (numVertex / NUM_THREAD_X_IN_GROUP) + 1;
-			const int numThreadGroup_y = (numInstance / NUM_THREAD_Y_IN_GROUP) + 1;
-			CB_0 cb0;
-			cb0.numVertex = numVertex;
-			cb0.worldMatrix = worldMatrix;
-			cb0.outputOffset = numInstance;
-			mesh.m_cb0.CopyToVRAM(&cb0);
-			rc.Dispatch(numThreadGroup_x, numThreadGroup_y, 1);
+
+		// 実際に表示する数だけ計算する。
+		if (numInstance > 0) {
+			for (int meshNo = 0; meshNo < m_numMesh; meshNo++) {
+				auto& mesh = m_meshArray[meshNo];
+				rc.SetComputeRootSignature(mesh.m_rootSignature);
+				rc.SetComputeDescriptorHeap(m_descriptorHeap);
+				rc.SetPipelineState(mesh.m_pipelineState);
+				const int numVertex = mesh.m_vertexBuffer.GetNumVertex();
+				// 切り上げ(割り切れるときに余分なグループを出さない)
+				const int numThreadGroup_x = (numVertex + NUM_THREAD_X_IN_GROUP - 1) / NUM_THREAD_X_IN_GROUP;
+				const int numThreadGroup_y = (numInstance + NUM_THREAD_Y_IN_GROUP - 1) / NUM_THREAD_Y_IN_GROUP;
+				CB_0 cb0;
+				cb0.worldMatrix = worldMatrix;
+				cb0.numVertex = numVertex;
+				cb0.numInstance = numInstance;
+				cb0.isInstancing = isInstancing ? 1 : 0;
+				mesh.m_cb0.CopyToVRAM(&cb0);
+				rc.Dispatch(numThreadGroup_x, numThreadGroup_y, 1);
+			}
 		}
-		
-		// リソースステートを遷移させる。
+
 		for (int meshNo = 0; meshNo < m_numMesh; meshNo++) {
 			auto& mesh = m_meshArray[meshNo];
 			rc.TransitionResourceState(
@@ -224,7 +232,7 @@ namespace nsK2EngineLow {
 		}
 		m_isFirstDispatch = false;
 
-		// ディスパッチしたインスタンスの数に応じて、インデックスバッファのカウントを決める。
+		// 描画するインデックス数も実表示数に合わせる(全パス共通)。
 		for (int meshNo = 0; meshNo < m_numMesh; meshNo++) {
 			auto& mesh = m_meshArray[meshNo];
 			for (int matNo = 0; matNo < mesh.m_numMaterial; matNo++) {

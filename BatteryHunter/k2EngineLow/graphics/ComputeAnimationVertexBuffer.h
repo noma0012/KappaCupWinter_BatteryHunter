@@ -34,11 +34,7 @@ namespace nsK2EngineLow {
 		/// <param name="rc">レンダリングコンテキスト</param>
 		/// <param name="worldMatrix">ワールド行列</param>
 		/// <param name="instanceNo">インスタンス番号</param>
-		void Dispatch(
-			RenderContext& rc,
-			const Matrix& worldMatrix,
-			int instanceNo
-		);
+		void Dispatch(RenderContext& rc, const Matrix& worldMatrix, int numInstance, bool isInstancing = false);
 		
 		/// <summary>
 		/// アニメーション計算済み頂点バッファを取得。
@@ -77,9 +73,10 @@ namespace nsK2EngineLow {
 		/// b0レジスタにバインドされるデータ。
 		/// </summary>
 		struct CB_0 {
-			Matrix worldMatrix;		// ワールド行列。
-			int numVertex;			// 頂点数。
-			int outputOffset = 0;	// 出力オフセット。
+			Matrix worldMatrix;   // ワールド行列
+			int numVertex;        // 頂点数
+			int numInstance;      // 今回計算するインスタンス数(旧 outputOffset)
+			int isInstancing;     // 1=インスタンシング / 0=通常
 		};
 		/// <summary>
 		/// メッシュ単位の情報をひとまとめするための構造体。

@@ -446,9 +446,10 @@ namespace nsK2Engine {
 		bool						m_isShadowCaster = true;			// シャドウキャスターフラグ
 		float						m_animationSpeed = 1.0f;
 		int							m_numInstance = 0;					// インスタンスの数。
+		int                         m_numDrawInstance = 0;              // 今フレームに描画するインスタンス数
 		int							m_maxInstance = 1;					// 最大インスタンス数。
 		bool						m_isEnableInstancingDraw = false;	// インスタンシング描画が有効？
-		bool						m_isRaytracingWorld = true;		//レイトレワールドに登録する？
+		bool						m_isRaytracingWorld = true;		    // レイトレワールドに登録する？
 		std::unique_ptr<Matrix[]>	m_worldMatrixArray;					// ワールド行列の配列。
 		StructuredBuffer			m_worldMatrixArraySB;				// ワールド行列の配列のストラクチャードバッファ。
 		std::vector< GemometryData > m_geometryDatas;					// ジオメトリ情報。

@@ -453,6 +453,8 @@ namespace nsK2Engine {
 			// インスタンシング描画はビューフラスタムカリングは行わない。
 			g_renderingEngine->AddRenderObject(this);
 			m_worldMatrixArraySB.Update(m_worldMatrixArray.get());
+			// リセットする前に、今フレームの実数を保存する。
+			m_numDrawInstance = m_numInstance;
 			m_numInstance = 0;
 		}
 		else {
@@ -472,12 +474,14 @@ namespace nsK2Engine {
 	}
 	void ModelRender::OnComputeVertex(RenderContext& rc)
 	{
-		// 頂点の事前計算処理をディスパッチする。
 		if (m_isEnableInstancingDraw) {
-			m_computeAnimationVertexBuffer.Dispatch(rc, m_zprepassModel.GetWorldMatrix(), m_maxInstance);
+			// 実際に登録された数だけ計算・描画する。
+			m_computeAnimationVertexBuffer.Dispatch(
+				rc, m_zprepassModel.GetWorldMatrix(), m_numDrawInstance, true);
 		}
 		else {
-			m_computeAnimationVertexBuffer.Dispatch(rc, m_zprepassModel.GetWorldMatrix(), 1);
+			m_computeAnimationVertexBuffer.Dispatch(
+				rc, m_zprepassModel.GetWorldMatrix(), 1, false);
 		}
 	}
 	void ModelRender::OnRenderShadowMap(

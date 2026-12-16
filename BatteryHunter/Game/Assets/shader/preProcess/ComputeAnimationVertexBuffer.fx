@@ -15,9 +15,10 @@ struct SVertex{
 
 cbuffer cbParam : register(b0)
 {
-    float4x4 worldMatrix;   // ワールド行列。
-    int numVertex ;         // 頂点数。    
-    int numInstance;        // インスタンスの最大数。
+    float4x4 worldMatrix; // ワールド行列。
+    int numVertex; // 頂点数。
+    int numInstance; // 今回計算するインスタンス数。
+    int isInstancing; // 1=インスタンシング、0=通常描画。
 }
 
 StructuredBuffer<SVertex> g_iputVertexBuffer : register(t0);
@@ -55,7 +56,8 @@ void CSMain(
             }
 
             skinMatrix += g_boneMatrix[inVertex.indices[3]] * (1.0f - w);
-            if( numInstance == 1){
+            if (isInstancing == 0)
+            { // ← numInstance == 1 から変更(スキンあり側)
                 // 一体の描画の場合はCPP側でスキン行列がワールド空間に変換されているので、
                 // そのまま使う。
                 worldMatrixLocal = skinMatrix;
@@ -66,7 +68,8 @@ void CSMain(
             }
         }else{
             // スキンなし。
-            if( numInstance == 1){
+            if (isInstancing == 0)
+            { // ← numInstance == 1 から変更(スキンなし側)
                 worldMatrixLocal = worldMatrix;
             }else{
                 worldMatrixLocal = g_worldMatrixArray[instanceNo];
