@@ -279,6 +279,11 @@ void Unit::UpdateBoss()
 		{
 			bossAction = BossAction::BeamCharge;
 			beamTimer = 0.0f;
+
+			//最初の向きを決めてエフェクト再生
+			beamDir = Vector3(direction.x, 0.0f, direction.z);
+			if (beamDir.LengthSq() > 0.0001f) { beamDir.Normalize(); }
+			ApplyBeamEffect(true);
 		}
 		break;
 
@@ -338,7 +343,8 @@ bool Unit::IsBeamHit() const
 
 	//ビーム方向への距離
 	float t = v.x * beamDir.x + v.z * beamDir.z;
-	if (t < 0.0f || t > param->searchRange) { return false; }
+	// ビームの射程で判定
+	if (t < 0.0f || t > BEAM_RANGE) { return false; }
 
 	//ビーム中心線からの距離
 	Vector3 perp = v - beamDir * t;
@@ -427,6 +433,12 @@ void Unit::ResetBossAction()
 	{
 		EndEmergency();
 	}
+	//ビームの途中で中断されたらエフェクトも止める
+	if ((bossAction == BossAction::BeamCharge ||
+		bossAction == BossAction::BeamFire) && unitManager != nullptr)
+	{
+		unitManager->StopBeamEffect();
+	}
 	bossAction = BossAction::Idle;
 }
 
@@ -447,22 +459,7 @@ bool Unit::HasAbsorbTarget() const
 //ビームの見た目
 void Unit::ShowBeamVisual(float width, float thickness, float y)
 {
-	if (unitManager == nullptr || param == nullptr) { return; }
-
-	const float length = param->searchRange;
-	const float modelSize = 50.0f; //Unit_Normal.tkm の大きさ
-
-	//ボスから方向へ伸ばした中央
-	Vector3 center = position + beamDir * (length * 0.5f);
-	center.y = y;
-
-	Quaternion rot;
-	rot.SetRotationYFromDirectionXZ(beamDir);
-
-	unitManager->ShowBeam(
-		center,
-		rot,
-		Vector3(width / modelSize, thickness / modelSize, length / modelSize));
+	ApplyBeamEffect(false);
 }
 //ボスの見た目更新
 void Unit::UpdateBossEffect()
@@ -494,6 +491,26 @@ void Unit::UpdateBossEffect()
 	{
 		unitManager->HideRing(1);
 	}
+}
+//ビームエフェクトの位置・向き・大きさを反映
+void Unit::ApplyBeamEffect(bool isPlay)
+{
+	if (unitManager == nullptr || param == nullptr) { return; }
+
+	//ボスの前面から出す(ボスの中に埋まらないように)
+	Vector3 pos = position + beamDir * BEAM_EFFECT_START;
+	pos.y = position.y + BEAM_EFFECT_HEIGHT;
+
+	Quaternion rot;
+	rot.SetRotationYFromDirectionXZ(beamDir);
+
+	//当たり判定の幅・長さに合わせて拡大
+	const float length = param->searchRange - BEAM_EFFECT_START;
+	const float widthScale = BEAM_WIDTH / BEAM_EFFECT_WIDTH;
+	Vector3 scale(widthScale, widthScale, length / BEAM_EFFECT_LENGTH);
+
+	if (isPlay) { unitManager->PlayBeamEffect(pos, rot, scale); }
+	else { unitManager->UpdateBeamEffect(pos, rot, scale); }
 }
 #pragma endregion
 
@@ -985,6 +1002,14 @@ bool Unit::UseBattery(float amount)
 	battery -= amount;
 	return true;
 }
+//仕事・対象解除
+void Unit::ResetJob()
+{
+	target = nullptr;
+	currentJob = JobType::None;
+	repairTimer = 0.0f;
+	if (status == Status::Repairing) { status = Status::Normal; }
+}
 #pragma endregion
 
 #pragma region 充電
@@ -1011,6 +1036,13 @@ void Unit::UpdateBatteryPack()
 //充電処理
 void Unit::Charge()
 {
+	//対象が消えていたら仕事をやめる
+	if (target != nullptr && !unitManager->IsAlive(target))
+	{
+		ResetJob();
+		unitManager->RegisterIdleUnit(this);
+		return;
+	}
 	//対象なし
 	if (target == nullptr) { return; }
 	if (target->param == nullptr)
@@ -1118,6 +1150,13 @@ void Unit::ChargeGenerator()
 //修理処理
 void Unit::Repair()
 {
+	//対象が消えていたら仕事をやめる
+	if (target != nullptr && !unitManager->IsAlive(target))
+	{
+		ResetJob();
+		unitManager->RegisterIdleUnit(this);
+		return;
+	}
 	//対象なし
 	if (target == nullptr &&
 		currentJob != JobType::Generator)
@@ -1152,7 +1191,7 @@ void Unit::Repair()
 
 	case JobType::Generator:
 
-		repairTime = 10.0f;
+		repairTime = 20.0f;
 
 		break;
 	}

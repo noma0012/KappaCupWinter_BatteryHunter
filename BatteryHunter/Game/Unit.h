@@ -138,6 +138,7 @@ public:
 	void RecoverBattery(float amount);
 	//電力消費(足りなければ消費せず false)
 	bool UseBattery(float amount);
+	void ResetJob();   //仕事・対象を解除
 private:
 #pragma region 初期化
 
@@ -212,6 +213,8 @@ private:
 	void ShowBeamVisual(float width, float thickness, float y);
 	//ボスの見た目更新
 	void UpdateBossEffect();
+	//ビームエフェクトの反映(true=再生開始 / false=更新)
+	void ApplyBeamEffect(bool isPlay);
 
 #pragma endregion
 
@@ -351,6 +354,14 @@ private:
 	static constexpr float EMERGENCY_COOLDOWN = 10.0f;
 	static constexpr float PULSE_VISUAL_TIME = 0.6f;
 	static constexpr float ATTACK_GAP = 3.0f;
+
+	//ビームエフェクトの調整用
+	static constexpr float BEAM_EFFECT_START = 150.0f;   //ボス中心から前へずらす距離(ボスの前面は約50)
+	static constexpr float BEAM_EFFECT_HEIGHT = 50.0f;  //ボスの中心の高さ
+	static constexpr float BEAM_EFFECT_LENGTH = 100.0f; //★Effekseerで作ったビームの長さ(要調整)
+	static constexpr float BEAM_EFFECT_WIDTH = 10.0f;   //★Effekseerで作ったビームの太さ(要調整)
+	// ビーム専用の射程
+	static constexpr float BEAM_RANGE = 8000.0f;
 
 	///--------------------
 	///　　	　物理

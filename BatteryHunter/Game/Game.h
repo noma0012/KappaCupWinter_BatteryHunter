@@ -16,6 +16,7 @@ class UnitManager;
 class Generator;
 class BulletManager;
 class BatteryManager;
+class EscapePoint;
 
 class Game : public IGameObject
 {
@@ -55,6 +56,7 @@ private:
 	GameClear* gameclear_Ins;
 	UnitManager* unitManager_Ins;
 	Generator* generator_Ins;
+	EscapePoint* escapePoint_Ins = nullptr;
 	//スカイキューブ
 	SkyCube* m_skyCube = nullptr;
 };

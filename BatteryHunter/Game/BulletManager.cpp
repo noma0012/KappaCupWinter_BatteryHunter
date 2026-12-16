@@ -67,17 +67,17 @@ bool BulletManager::Fire(
 	case Player::BulletType::Normal:
 		begin = 0;
 		end = MAX_NORMAL;
-		interval = 0.15f;
+		interval = 0.05f;
 		break;
 	case Player::BulletType::EMP:
 		begin = MAX_NORMAL;
 		end = MAX_NORMAL + MAX_EMP;
-		interval = 1.0f;
+		interval = 0.1f;
 		break;
 	case Player::BulletType::Drain:
 		begin = MAX_NORMAL + MAX_EMP;
 		end = MAX_BULLET;
-		interval = 0.5f;
+		interval = 0.2f;
 		break;
 	default:
 		return false;

@@ -57,11 +57,18 @@ void BatteryItem::Update()
 		}
 		else
 		{
-			//プレイヤーの電力容量(200%up)
-			player->m_playerBatteryMax = 200.0f;
-			//電力残量(+50)
-			player->m_playerBattery += 50.0f;
-			ui->CreateHealPopup(50, player->GetPosition());
+			//回復量を表示するため、取得前の残量を覚えておく
+			float before = player->GetBattery();
+
+			//コア取得(所持フラグON・最大容量200・全回復)
+			player->GetCoreBattery();
+
+			//実際に回復した量をポップアップ表示
+			int healed = (int)(player->GetBattery() - before);
+			if (healed > 0)
+			{
+				ui->CreateHealPopup(healed, player->GetPosition());
+			}
 		}
 		//非表示化
 		SetActive(false);

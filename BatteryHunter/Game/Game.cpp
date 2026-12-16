@@ -12,6 +12,7 @@
 #include "Generator.h"
 #include "nature/SkyCube.h"
 #include "graphics/RenderingEngine.h"
+#include "EscapePoint.h"
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 空(スカイキューブ)の設定
@@ -55,7 +56,6 @@ void Game::InitSky()
 		g_vec3Zero   //色(0で無効)
 	);
 }
-
 //ゲームを管理するクラス
 bool Game::Start()
 {
@@ -96,8 +96,8 @@ bool Game::Start()
 	unitManager_Ins = NewGO<UnitManager>(0, "unitManager");
 	//ユニット作成
 	for (int i = 0; i < 5; i++) {
-		unitManager_Ins->SpawnUnit(Type::Basic, 1000.0f, 0.0f, 1000.0f);
-		unitManager_Ins->SpawnUnit(Type::Charger, 1000.0f, 0.0f, -1000.0f);
+		unitManager_Ins->SpawnUnit(Type::Basic, 1000.0f, 0.0f, -1000.0f);
+		unitManager_Ins->SpawnUnit(Type::Charger, 1000.0f, 0.0f, 1000.0f);
 		unitManager_Ins->SpawnUnit(Type::Repair, -1000.0f, 0.0f, 1000.0f);
 	}
 	unitManager_Ins->SpawnUnit(Type::Boss, 0.0f, 0.0f, -3500.0f);
@@ -114,6 +114,9 @@ bool Game::Start()
 	if (generator_Ins == nullptr) {
 		generator_Ins = NewGO<Generator>(0, "generator");
 	}
+	//脱出地点作成(コア所持中のみ出現。位置は仮)
+	escapePoint_Ins = NewGO<EscapePoint>(0, "escapePoint");
+	escapePoint_Ins->SetPosition({ 0.0f, 0.0f, 3800.0f });
 	//画面UI作成(一番下に配置)
 	ui_Ins = NewGO<UI>(0, "ui");
 	return true;
@@ -131,17 +134,26 @@ Game::~Game() {
 	DeleteGO(m_skyCube);
 	DeleteGO(bulletManager_Ins);
 	DeleteGO(batteryManager_Ins);
-
+	DeleteGO(escapePoint_Ins);
 }
 void Game::Update()
 {
-	//ゲーム終了条件
-	if (ui_Ins->Finished){
-		//ゲームクリアのオブジェクトをつくる。
+	//脱出(コア所持中に脱出地点へ触れた) → ゲームクリア
+	if (player_Ins->IsEscape()) {
 		gameclear_Ins = NewGO<GameClear>(0, "GameClear");
-
+		gameclear_Ins->m_isGameClear = true;
+		DeleteGO(this);
+		return;
+	}
+	//ゲームオーバー条件
+	if (ui_Ins->Finished || player_Ins->m_isDead) {
+		//ゲームオーバーのオブジェクトをつくる。
+		gameclear_Ins = NewGO<GameClear>(0, "GameClear");
+		//ゲームオーバー設定
+		gameclear_Ins->m_isGameClear = false;
 		//自身を削除(Game)
 		DeleteGO(this);
+		return;
 	}
 }
 void Game::Render(RenderContext& rc)

@@ -12,14 +12,6 @@ public:
 		Drain,  //ドレイン弾
 		Count   //種類の数(弾ではない。常に最後に置く)
 	};
-	//アニメーション
-	enum EnAnimationClip {
-		enAnimationClip_Idle,
-		enAnimationClip_Walk,
-		enAnimationClip_run,
-		enAnimationClip_Jump,
-		enAnimationClip_Num,
-	};
 	Player();
 	~Player();
 	//メイン処理
@@ -78,6 +70,7 @@ public:
 	//バッテリー
 	float m_playerBattery = 100.0f;     //バッテリー残量
 	float m_playerBatteryMax = 100.0f;  //バッテリー容量
+	bool m_isDead = false;         //失敗判定・死亡
 private:
 	//モデル
 	ModelRender m_modelRenders[(int)BulletType::Count];
@@ -92,7 +85,6 @@ private:
 	//条件
 	bool m_hasCoreBattery = false; //コア所持
 	bool m_isEscape = false;       //脱出済み
-	bool m_isDead = false;         //失敗判定・死亡
 	bool m_isTimeOver = false;     //時間切れ　コア取得後制限時間を超えた場合に使用
 	bool m_isShotRight = false;    //次に撃つのが右手かどうか
 	//現在装備中の弾

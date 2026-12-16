@@ -13,13 +13,13 @@ UnitManager::UnitManager()
 	m_unitParam[(int)Type::Basic] = {
 		100,    //HP(耐久力)
 		100.0f, //バッテリー
-		2000.0f,//索敵範囲
+		1000.0f,//索敵範囲
 		100.0f, //攻撃範囲
-		3.0f,   //攻撃間隔
+		5.0f,   //攻撃間隔
 		5,      //攻撃力
 		240.0f, //移動速度
 		1.0f,   //移動消費
-		1.0f,   //攻撃消費
+		2.0f,   //攻撃消費
 		2.0f    //自己修復消費
 	};
 	//充電ユニット
@@ -31,7 +31,7 @@ UnitManager::UnitManager()
 		0.0f,   //攻撃間隔
 		0,      //攻撃力
 		180.0f, //移動速度
-		1.0f,   //移動消費
+		2.0f,   //移動消費
 		0.0f,   //攻撃消費
 		1.0f    //自己修復消費
 	};
@@ -48,7 +48,7 @@ UnitManager::UnitManager()
 		0.0f,   //攻撃範囲
 		0.0f,   //攻撃間隔
 		0,      //攻撃力
-		180.0f, //移動速度
+		100.0f, //移動速度
 		1.0f,   //移動消費
 		0.0f,   //攻撃消費
 		1.0f    //自己修復消費
@@ -71,7 +71,7 @@ UnitManager::UnitManager()
 		5.0f,    //攻撃消費
 		10.0f    //自己修復消費
 	};
-
+    //レイトレーシング登録OFF
     basicModel.SetRaytracingWorld(false);
     basicStopModel.SetRaytracingWorld(false);
     for (int i = 0; i < 6; i++) { chargerModel[i].SetRaytracingWorld(false); }
@@ -101,16 +101,37 @@ UnitManager::UnitManager()
 	bossStopModel.Init("Assets/modelData/Unit/Stop_Unit_Boss.tkm", nullptr, 0, enModelUpAxisZ, false);
 
     //ボスビーム(仮: 基本ユニットのモデルを伸ばして使う)
-    beamModel.Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false);
+    beamModel.Init("Assets/modelData/Unit/Box.tkm", nullptr, 0, enModelUpAxisZ, false);
     //EMPパルス・緊急充電の範囲(仮: 基本ユニットのモデルを伸ばして使う)
-    ringModel[0].Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
-    ringModel[1].Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
+    ringModel[0].Init("Assets/modelData/Unit/Box.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
+    ringModel[1].Init("Assets/modelData/Unit/Box.tkm", nullptr, 0, enModelUpAxisZ, false, 4);
     //電力吸収ライン
-    absorbLineModel.Init("Assets/modelData/Unit/Unit_Normal.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_ABSORB_LINES);
+    absorbLineModel.Init("Assets/modelData/Unit/Box.tkm", nullptr, 0, enModelUpAxisZ, false, MAX_ABSORB_LINES);
+
+    //ボスビームのエフェクト
+    EffectEngine::GetInstance()->ResistEffect(
+        BEAM_EFFECT_ID, u"Assets/modelData/effect/Boss_Attack_Beam.efkefc");
+    beamEffect.Init(BEAM_EFFECT_ID);
 }
 UnitManager::~UnitManager()
 {
+    // 管理しているユニットをすべて削除
+    for (Unit* unit : m_units)
+    {
+        if (unit != nullptr)
+        {
+            DeleteGO(unit);
+        }
+    }
 
+    // 登録情報を破棄
+    m_units.clear();
+    m_grid.clear();
+    m_jobs.clear();
+    m_idleChargers.clear();
+    m_idleRepairs.clear();
+
+    bossUnit = nullptr;
 }
 void UnitManager::Update()
 {
@@ -139,16 +160,47 @@ Unit* UnitManager::SpawnUnit(Type type,float x,float y,float z)
 //削除
 void UnitManager::RemoveUnit(Unit* unit)
 {
-	auto it = std::find(
-		m_units.begin(),
-		m_units.end(),
-		unit
-	);
-	if (it != m_units.end())
-	{
-		DeleteGO(unit);
-		m_units.erase(it);
-	}
+    auto it = std::find(m_units.begin(), m_units.end(), unit);
+    if (it == m_units.end()) { return; }   //二重削除防止
+
+    //①待機リストから外す
+    RemoveIdleUnit(unit);
+
+    //②このユニットを対象にしたジョブを消し、担当者は待機に戻す
+    for (auto jobIt = m_jobs.begin(); jobIt != m_jobs.end(); )
+    {
+        if (jobIt->type != JobType::Generator && jobIt->target == unit)
+        {
+            Unit* worker = jobIt->worker;
+            if (worker != nullptr && worker != unit)
+            {
+                worker->ResetJob();
+                if (worker->GetStatus() == Status::Normal) { RegisterIdleUnit(worker); }
+            }
+            jobIt = m_jobs.erase(jobIt);
+        }
+        else { ++jobIt; }
+    }
+
+    //③このユニットが担当だったジョブは担当なしに戻す
+    for (auto& job : m_jobs)
+    {
+        if (job.worker == unit) { job.worker = nullptr; }
+    }
+
+    //④ほかのユニットの target に残っていたら外す
+    for (auto other : m_units)
+    {
+        if (other != unit && other->GetTarget() == unit)
+        {
+            other->ResetJob();
+            if (other->GetStatus() == Status::Normal) { RegisterIdleUnit(other); }
+        }
+    }
+
+    DeleteGO(unit);
+    m_units.erase(it);
+
     if (unit == bossUnit)
     {
         bossUnit = nullptr;
@@ -367,11 +419,6 @@ void UnitManager::Render(RenderContext& rc)
 
         model->Draw(rc);
     }
-    //ビーム
-    if (beamVisible)
-    {
-        beamModel.Draw(rc);
-    }
 
     //リング(正方形の枠を4本の辺で描く)
     for (int id = 0; id < 2; id++)
@@ -504,6 +551,7 @@ void UnitManager::RegisterIdleUnit(Unit* unit)
 //担当ユニット停止
 void UnitManager::WorkerStopped(Unit* worker)
 {
+    RemoveIdleUnit(worker);
     for (auto& job : m_jobs)
     {
         if (job.worker == worker)
@@ -526,6 +574,8 @@ void UnitManager::AssignJobs()
         {
             continue;
         }
+        //対象が消えているジョブは担当させない
+        if (job.type != JobType::Generator && !IsAlive(job.target)) { continue; }
         //発電機担当
         if (job.type == JobType::Generator)
         {
@@ -654,6 +704,7 @@ void UnitManager::AddAbsorbLine(const Vector3& from, const Vector3& to)
 }
 void UnitManager::HideBossEffects()
 {
+    StopBeamEffect();
     beamVisible = false;
     m_rings[0].visible = false;
     m_rings[1].visible = false;
@@ -762,4 +813,46 @@ void UnitManager::UpdateProduction()
         if (TryProduceSpecial(running)) { m_specialTimer = 0.0f; }
         else { m_specialTimer = interval; }
     }
+}
+//存在確認
+bool UnitManager::IsAlive(const Unit* unit) const
+{
+    if (unit == nullptr) { return false; }
+    return std::find(m_units.begin(), m_units.end(), unit) != m_units.end();
+}
+//待機リストから外す
+void UnitManager::RemoveIdleUnit(Unit* unit)
+{
+    m_idleChargers.erase(
+        std::remove(m_idleChargers.begin(), m_idleChargers.end(), unit),
+        m_idleChargers.end());
+    m_idleRepairs.erase(
+        std::remove(m_idleRepairs.begin(), m_idleRepairs.end(), unit),
+        m_idleRepairs.end());
+}
+//ビームエフェクト再生(溜め開始時)
+void UnitManager::PlayBeamEffect(const Vector3& pos, const Quaternion& rot, const Vector3& scale)
+{
+    beamEffect.SetPosition(pos);
+    beamEffect.SetRotation(rot);
+    beamEffect.SetScale(scale);
+    beamEffect.Play();
+    beamEffect.Update();
+    beamEffectPlaying = true;
+}
+//位置・向きの更新(毎フレーム)
+void UnitManager::UpdateBeamEffect(const Vector3& pos, const Quaternion& rot, const Vector3& scale)
+{
+    if (!beamEffectPlaying) { return; }
+    beamEffect.SetPosition(pos);
+    beamEffect.SetRotation(rot);
+    beamEffect.SetScale(scale);
+    beamEffect.Update();
+}
+//停止
+void UnitManager::StopBeamEffect()
+{
+    if (!beamEffectPlaying) { return; }
+    beamEffect.Stop();
+    beamEffectPlaying = false;
 }

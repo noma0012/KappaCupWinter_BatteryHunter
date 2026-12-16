@@ -99,6 +99,9 @@
     <ClCompile Include="Generator.cpp">
       <Filter>プロジェクト\04_ステージ</Filter>
     </ClCompile>
+    <ClCompile Include="EscapePoint.cpp">
+      <Filter>プロジェクト\04_ステージ</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="system\system.h">
@@ -156,6 +159,9 @@
       <Filter>プロジェクト\06_管理</Filter>
     </ClInclude>
     <ClInclude Include="Generator.h">
+      <Filter>プロジェクト\04_ステージ</Filter>
+    </ClInclude>
+    <ClInclude Include="EscapePoint.h">
       <Filter>プロジェクト\04_ステージ</Filter>
     </ClInclude>
   </ItemGroup>

@@ -178,6 +178,15 @@ public:
 
 	ModelRender ringModel[2];   //リング(辺4本をインスタンスで描く)
 	ModelRender absorbLineModel; //吸収ライン
+	bool IsAlive(const Unit* unit) const;   //まだ存在するか
+	void RemoveIdleUnit(Unit* unit);        //待機リストから外す
+	//ボスビームのエフェクト
+	void PlayBeamEffect(const Vector3& pos, const Quaternion& rot, const Vector3& scale);
+	void UpdateBeamEffect(const Vector3& pos, const Quaternion& rot, const Vector3& scale);
+	void StopBeamEffect();
+	Effect beamEffect;
+	bool beamEffectPlaying = false;
+	static constexpr int BEAM_EFFECT_ID = 1;   //登録番号(重複しない番号に)
 private:
 	//ユニット一覧
 	std::vector<Unit*>m_units;
@@ -198,15 +207,15 @@ private:
 	int   m_normalCount = 0;
 
 	//生産の調整用
-	static constexpr float NORMAL_INTERVAL = 5.0f;          //通常ユニット(起動中)
-	static constexpr float SPECIAL_INTERVAL_RUN = 10.0f;    //特殊ユニット(起動中)
-	static constexpr float SPECIAL_INTERVAL_STOP = 15.0f;   //特殊ユニット(停止中)
+	static constexpr float NORMAL_INTERVAL = 15.0f;          //通常ユニット(起動中)
+	static constexpr float SPECIAL_INTERVAL_RUN = 20.0f;    //特殊ユニット(起動中)
+	static constexpr float SPECIAL_INTERVAL_STOP = 30.0f;   //特殊ユニット(停止中)
 	static constexpr float SPECIAL_POWER_COST_RATE = 0.05f; //停止中の生産1回: 最大電力の5%
 	static constexpr float POWER_RECOVER_RATE = 0.10f;      //起動中の回復: 毎秒 最大電力の10%
 	static constexpr int   CHARGER_EVERY = 4;               //4体に1体が充電ユニット
 	static constexpr int   LIMIT_BASIC = 100;
-	static constexpr int   LIMIT_CHARGER = 20;
-	static constexpr int   LIMIT_REPAIR = 20;
+	static constexpr int   LIMIT_CHARGER = 50;
+	static constexpr int   LIMIT_REPAIR = 10;
 
 	//種別パラメーター
 	UnitParam m_unitParam[(int)Type::Max];

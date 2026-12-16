@@ -4,12 +4,26 @@
 
 GameClear::GameClear()
 {
-    spriteRender.Init("Assets/sprite/Success001.dds", 1920.0f, 1080.0f);
+
 }
 
 GameClear::~GameClear()
 {
 
+}
+bool GameClear::Start()
+{
+    //ゲームクリア画面読み込み
+    if (m_isGameClear)
+    {
+        spriteRender.Init("Assets/sprite/GameClear.DDS", 1920.0f, 1080.0f);
+    }
+    //ゲームオーバー画面読み込み
+    else
+    {
+        spriteRender.Init("Assets/sprite/GameOver.DDS", 1920.0f, 1080.0f);
+    }
+    return true;
 }
 //更新処理。
 void GameClear::Update()

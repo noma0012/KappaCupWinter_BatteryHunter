@@ -35,7 +35,6 @@ Player::Player()
 
 	ui = FindGO<UI>("ui");
 }
-
 Player::~Player()
 {
 
@@ -233,7 +232,7 @@ void Player::Shoot()
 	{
 	case Player::BulletType::Normal: ConsumeBattery(0.1f); break;
 	case Player::BulletType::EMP:    ConsumeBattery(0.5f); break;
-	case Player::BulletType::Drain:  ConsumeBattery(0.3f); break;
+	case Player::BulletType::Drain:  ConsumeBattery(1.0f); break;
 	}
 }
 //前方向取得

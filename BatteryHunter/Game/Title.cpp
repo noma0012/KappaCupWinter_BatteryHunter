@@ -28,6 +28,10 @@ bool Title::Start()
 	m_bulletManager = NewGO<BulletManager>(0, "bulletManager");
 	m_batteryManager = NewGO<BatteryManager>(0, "batteryManager");
 	m_generator = NewGO<Generator>(0, "generator");
+
+	spriteRender.Init("Assets/sprite/Title.DDS",900.0f,400.0f);
+	spriteRender.SetPosition({ -500.0f,300.0f,0.0f });
+
 	return true;
 }
 Title::Title()
@@ -89,9 +93,10 @@ void Title::Update()
 
 		DeleteGO(this);
 	}
+	spriteRender.Update();
 }
 
 void Title::Render(RenderContext& rc)
 {
-	//spriteRender.Draw(rc);
+	spriteRender.Draw(rc);
 }
