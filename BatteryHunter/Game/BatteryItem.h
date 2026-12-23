@@ -19,7 +19,11 @@ private:
 	void Update();
 	void Render(RenderContext& rc);
 
-	ModelRender modelRender;
+	ModelRender modelRender;       //通常バッテリー
+	ModelRender coreModelRender;   //コアバッテリー
+	bool m_normalInited = false;   //通常モデルを初期化済みか
+	bool m_coreInited = false;     //コアモデルを初期化済みか
+	ModelRender& CurrentModel();   //今の種類のモデル
 
 	Vector3 position;
 	Quaternion rotation;

@@ -1,4 +1,5 @@
 #pragma once
+#include "sound/SoundSource.h"
 class Player;
 
 //発電機状態
@@ -82,6 +83,12 @@ private:
 
 	//プレイヤー範囲内判定
 	bool isPlayerInRange = false;
+	//発電機の稼働音(ループ)
+	SoundSource* m_runSound = nullptr;
+	//音が聞こえる距離
+	float hearRange = 600.0f;
+	//一番近いときの音量(1.0が標準)
+	float maxVolume = 0.4f;
 
 	Player* player = nullptr;
 

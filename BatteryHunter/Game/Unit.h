@@ -1,5 +1,6 @@
 #pragma once
 #include "UnitManager.h"
+#include "sound/SoundSource.h"
 
 using namespace std;
 
@@ -139,6 +140,12 @@ public:
 	//電力消費(足りなければ消費せず false)
 	bool UseBattery(float amount);
 	void ResetJob();   //仕事・対象を解除
+	void StopBeamSound();
+	void StopChargeSound();
+	//シールド発動中か
+	bool IsShieldActive() const;
+	//弾が当たった位置にヒットエフェクトを出す
+	void PlayHitEffect(const Vector3& bulletPos, const Vector3& bulletDir);
 private:
 #pragma region 初期化
 
@@ -215,7 +222,6 @@ private:
 	void UpdateBossEffect();
 	//ビームエフェクトの反映(true=再生開始 / false=更新)
 	void ApplyBeamEffect(bool isPlay);
-
 #pragma endregion
 
 #pragma region 状態
@@ -307,6 +313,8 @@ private:
 	float repairTimer = 0.0f;
 	//EMP気絶
 	float stunTimer = 0.0f;
+	//修理エフェクトの次の再生まで
+	float repairFxTimer = 0.0f;
 
 	///--------------------
 	///　　   充電
@@ -337,6 +345,8 @@ private:
 	Vector3 beamDir;                 //ビームの方向(XZ)
 	bool beamHit = false;            //照射中に命中済みか
 	bool frozen = false;             //緊急充電で停止中
+	bool empHit = false;             //EMPのダメージを与えたか
+	bool empReleased = false;        //EMPの放出音を鳴らしたか
 
 	//調整用の定数
 	static constexpr float BEAM_CHARGE_TIME = 2.0f;
@@ -352,7 +362,9 @@ private:
 	static constexpr float EMERGENCY_RANGE = 2000.0f; //20m
 	static constexpr float EMERGENCY_ABSORB = 10.0f;  //1体あたり毎秒
 	static constexpr float EMERGENCY_COOLDOWN = 10.0f;
-	static constexpr float PULSE_VISUAL_TIME = 0.6f;
+	static constexpr float EMP_RELEASE_TIME = 100.0f / 60.0f;  //溜めが終わり、放出する時間
+	static constexpr float EMP_WAVE_TIME = 55.0f / 60.0f;     //波が広がる時間
+	static constexpr float EMP_WAVE_START_RATE = 1.0f / 6.667f; //波の最初の大きさ(最大に対する割合)
 	static constexpr float ATTACK_GAP = 3.0f;
 
 	//ビームエフェクトの調整用
@@ -377,4 +389,6 @@ private:
 	UI* ui;
 	UnitManager* unitManager = nullptr;
 	Generator* generator = nullptr;
+	SoundSource* m_beamSound = nullptr;   //ビーム音(終了で止める)
+	SoundSource* m_chargeSound = nullptr;   //溜め音(終了で止める)
 };

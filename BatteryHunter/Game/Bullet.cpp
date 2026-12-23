@@ -139,6 +139,8 @@ void Bullet::Update()
 			{
 				const BulletParam& p = kBulletParams[(int)m_bulletType];
 
+				unit->PlayHitEffect(closest, m_direction);
+
 				unit->TakeDamage(p.damage);
 
 				//EMP: 敵を止める

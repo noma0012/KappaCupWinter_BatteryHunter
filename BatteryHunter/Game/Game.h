@@ -4,6 +4,7 @@
 #include "UnitManager.h"
 #include "nature/SkyCube.h"
 #include "graphics/RenderingEngine.h"
+#include "sound/SoundSource.h"
 
 using namespace std;
 
@@ -49,6 +50,8 @@ private:
 
 	ModelRender m_modelRender;
 	Vector3 m_pos;
+	//ゲームのBGM
+	SoundSource* m_gameBGM = nullptr;
 
 	//インスタンス
 	Player*     player_Ins;

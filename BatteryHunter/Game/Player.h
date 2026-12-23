@@ -1,4 +1,5 @@
 #pragma once
+#include "sound/SoundSource.h"
 class UI;
 
 //プレイヤークラス。
@@ -97,4 +98,6 @@ private:
 	float m_shotTimer = 0.0f;
 
 	UI* ui = nullptr;
+	//プレイヤーのSE(移動・待機中のループ音)
+	SoundSource* m_playerSound = nullptr;
 };

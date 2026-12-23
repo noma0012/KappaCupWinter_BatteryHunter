@@ -32,6 +32,13 @@ bool Title::Start()
 	spriteRender.Init("Assets/sprite/Title.DDS",900.0f,400.0f);
 	spriteRender.SetPosition({ -500.0f,300.0f,0.0f });
 
+	//タイトルのBGMを読み込む。
+	g_soundEngine->ResistWaveFileBank(10, "Assets/sound/audiostock_143571.wav");
+	//タイトルのBGMを再生する(ループ)。
+	titleBGM = NewGO<SoundSource>(0);
+	titleBGM->Init(10);
+	titleBGM->Play(true);
+
 	return true;
 }
 Title::Title()
@@ -49,9 +56,12 @@ Title::Title()
 
 Title::~Title()
 {
-	//タイトルのBGMを削除する。
-	//DeleteGO(titleBGM);
-	
+	//タイトルのBGMを削除する(再生も止まる)。
+	if (titleBGM != nullptr) {
+		DeleteGO(titleBGM);
+		titleBGM = nullptr;
+	}
+
 	//引き継いでいない場合だけ削除する
 	if (m_background != nullptr) {
 		DeleteGO(m_background);

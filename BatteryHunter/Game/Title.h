@@ -19,7 +19,7 @@ public:
 	void Render(RenderContext& rc);
 
 	SpriteRender spriteRender;
-	SoundSource* titleBGM;			//タイトルのBGM。
+	SoundSource* titleBGM = nullptr;	//タイトルのBGM。
 private:
 	BackGround* m_background = nullptr;
 	GameCamera* m_camera = nullptr;

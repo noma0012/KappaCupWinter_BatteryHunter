@@ -13,7 +13,17 @@ BatteryManager::BatteryManager()
 }
 BatteryManager::~BatteryManager()
 {
+	// 管理しているバッテリーをすべて削除
+	for (BatteryItem* battery : m_pool)
+	{
+		if (battery != nullptr)
+		{
+			DeleteGO(battery);
+		}
+	}
 
+	// 配列を空にする
+	m_pool.clear();
 }
 void BatteryManager::SpawnBattery(const BatteryType& type, const Vector3& pos, const Quaternion& rot)
 {

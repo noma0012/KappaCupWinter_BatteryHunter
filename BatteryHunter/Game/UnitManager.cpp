@@ -48,7 +48,7 @@ UnitManager::UnitManager()
 		0.0f,   //攻撃範囲
 		0.0f,   //攻撃間隔
 		0,      //攻撃力
-		100.0f, //移動速度
+		180.0f, //移動速度
 		1.0f,   //移動消費
 		0.0f,   //攻撃消費
 		1.0f    //自己修復消費
@@ -112,6 +112,23 @@ UnitManager::UnitManager()
     EffectEngine::GetInstance()->ResistEffect(
         BEAM_EFFECT_ID, u"Assets/modelData/effect/Boss_Attack_Beam.efkefc");
     beamEffect.Init(BEAM_EFFECT_ID);
+
+    //緊急充電のエフェクト
+    EffectEngine::GetInstance()->ResistEffect(
+        ORB_EFFECT_ID, u"Assets/modelData/effect/Absorb_Orb.efkefc");
+    absorbOrbEffect.Init(ORB_EFFECT_ID);
+
+    EffectEngine::GetInstance()->ResistEffect(
+        LINE_EFFECT_ID, u"Assets/modelData/effect/Absorb_Line.efkefc");
+    for (int i = 0; i < MAX_LINE_EFFECT; i++)
+    {
+        absorbLineEffect[i].Init(LINE_EFFECT_ID);
+    }
+    //EMPパルスのエフェクト
+    EffectEngine::GetInstance()->ResistEffect(
+        EMP_EFFECT_ID, u"Assets/modelData/effect/Boss_Attack_EMP.efkefc");
+    empEffect.Init(EMP_EFFECT_ID);
+    InitFx();
 }
 UnitManager::~UnitManager()
 {
@@ -132,9 +149,12 @@ UnitManager::~UnitManager()
     m_idleRepairs.clear();
 
     bossUnit = nullptr;
+    StopAllFx();
 }
 void UnitManager::Update()
 {
+    //ビームのエフェクトは1フレームにつき1コマ進むので、同じ数を数える
+    if (beamEffectPlaying) { beamFrame++; }
     //未担当ジョブへ担当者割り当て
     AssignJobs();
 
@@ -142,6 +162,8 @@ void UnitManager::Update()
 
     //ユニット生産
     UpdateProduction();
+
+    UpdateFx();
 }
 //生成
 Unit* UnitManager::SpawnUnit(Type type,float x,float y,float z)
@@ -447,23 +469,14 @@ void UnitManager::Render(RenderContext& rc)
 
     //電力吸収ライン
     int lineCount = 0;
-    for (auto& line : m_absorbLines)
+    //吸収ラインのエフェクト
+    UpdateAbsorbLineEffects();
+    if (empEffectPlaying)
     {
-        Vector3 dir = line.second - line.first;
-        dir.y = 0.0f;
-        float len = dir.Length();
-        if (len < 1.0f) { continue; }
-        dir.Normalize();
-
-        Quaternion rot;
-        rot.SetRotationYFromDirectionXZ(dir);
-
-        Vector3 mid = (line.first + line.second) * 0.5f;
-        mid.y = 80.0f;
-
-        absorbLineModel.UpdateInstancingData(
-            lineCount++, mid, rot,
-            Vector3(12.0f / 50.0f, 12.0f / 50.0f, len / 50.0f));
+        empEffect.Update();
+        empFrame++;
+        //エフェクトが最後まで進んだら終わり
+        if (empFrame >= EMP_EFFECT_FRAMES) { empEffectPlaying = false; }
     }
     if (lineCount > 0)
     {
@@ -705,10 +718,12 @@ void UnitManager::AddAbsorbLine(const Vector3& from, const Vector3& to)
 void UnitManager::HideBossEffects()
 {
     StopBeamEffect();
+    StopEmpEffect();
     beamVisible = false;
     m_rings[0].visible = false;
     m_rings[1].visible = false;
     m_absorbLines.clear();
+    HideShield();
 }
 //種類ごとの数(停止中も枠を使うので含める)
 int UnitManager::CountUnits(Type type) const
@@ -749,6 +764,7 @@ bool UnitManager::TryProduceNormal()
 
     const Vector3 pos = GetSpawnPosition();
     SpawnUnit(type, pos.x, pos.y, pos.z);
+    PlayFx(FxType::Summon, pos, Quaternion(), 10.0f);
     m_normalCount++;
     return true;
 }
@@ -767,6 +783,7 @@ bool UnitManager::TryProduceSpecial(bool generatorRunning)
 
     const Vector3 pos = GetSpawnPosition();
     SpawnUnit(Type::Repair, pos.x, pos.y, pos.z);
+    PlayFx(FxType::Summon, pos, Quaternion(), 10.0f);
     return true;
 }
 //ユニット生産
@@ -838,6 +855,7 @@ void UnitManager::PlayBeamEffect(const Vector3& pos, const Quaternion& rot, cons
     beamEffect.SetScale(scale);
     beamEffect.Play();
     beamEffect.Update();
+    beamFrame = 1;
     beamEffectPlaying = true;
 }
 //位置・向きの更新(毎フレーム)
@@ -855,4 +873,238 @@ void UnitManager::StopBeamEffect()
     if (!beamEffectPlaying) { return; }
     beamEffect.Stop();
     beamEffectPlaying = false;
+    StopAbsorbOrb();
+    for (int i = 0; i < MAX_LINE_EFFECT; i++)
+    {
+        if (absorbLinePlaying[i])
+        {
+            absorbLineEffect[i].Stop();
+            absorbLinePlaying[i] = false;
+        }
+    }
+}
+//吸収の玉を出す(緊急充電の開始時)
+void UnitManager::PlayAbsorbOrb(const Vector3& bossPos)
+{
+    Vector3 pos = bossPos;
+    pos.y += ORB_EFFECT_HEIGHT;
+    absorbOrbEffect.SetPosition(pos);
+    absorbOrbEffect.SetScale(Vector3(ORB_EFFECT_SCALE, ORB_EFFECT_SCALE, ORB_EFFECT_SCALE));
+    absorbOrbEffect.Play();
+    absorbOrbEffect.Update();
+    absorbOrbPlaying = true;
+}
+//玉の位置更新(毎フレーム)
+void UnitManager::UpdateAbsorbOrb(const Vector3& bossPos)
+{
+    if (!absorbOrbPlaying) { return; }
+    Vector3 pos = bossPos;
+    pos.y += ORB_EFFECT_HEIGHT;
+    absorbOrbEffect.SetPosition(pos);
+    absorbOrbEffect.SetScale(Vector3(ORB_EFFECT_SCALE, ORB_EFFECT_SCALE, ORB_EFFECT_SCALE));
+    absorbOrbEffect.Update();
+}
+//玉を消す
+void UnitManager::StopAbsorbOrb()
+{
+    if (!absorbOrbPlaying) { return; }
+    absorbOrbEffect.Stop();
+    absorbOrbPlaying = false;
+}
+//吸収ラインのエフェクト(その フレームの吸収ラインに合わせて出す)
+void UnitManager::UpdateAbsorbLineEffects()
+{
+    const int count = (int)m_absorbLines.size();
+
+    for (int i = 0; i < MAX_LINE_EFFECT; i++)
+    {
+        //使うライン
+        if (i < count)
+        {
+            //ユニット側(低い位置)から、玉の上端へ向ける
+            const Vector3 from = m_absorbLines[i].first + Vector3(0.0f, LINE_EFFECT_HEIGHT, 0.0f);
+            Vector3 to = m_absorbLines[i].second;
+            to.y += ORB_TOP_HEIGHT;
+
+            Vector3 diff = to - from;
+            const float len = diff.Length();   //高さも含めた長さ
+
+            //近すぎるときは消す
+            if (len < 1.0f)
+            {
+                if (absorbLinePlaying[i])
+                {
+                    absorbLineEffect[i].Stop();
+                    absorbLinePlaying[i] = false;
+                }
+                continue;
+            }
+            Vector3 dir = diff;
+            dir.Normalize();
+
+            //左右の向き
+            Vector3 flat = dir;
+            flat.y = 0.0f;
+            const float flatLen = flat.Length();
+
+            Quaternion rot;
+            if (flatLen > 0.0001f)
+            {
+                flat /= flatLen;
+                rot.SetRotationYFromDirectionXZ(flat);
+
+                //上向きの傾き(横向きの軸まわりに回す)
+                Vector3 right = { 1.0f, 0.0f, 0.0f };
+                rot.Apply(right);
+                Quaternion pitch;
+                pitch.SetRotation(right, -atan2f(dir.y, flatLen));
+                rot.Multiply(pitch);
+            }
+            else
+            {
+                //真上の場合
+                rot.SetRotationDegX(-90.0f);
+            }
+
+            Vector3 pos = from;
+
+            //太さは設定した値に、長さは距離に合わせて拡大
+            const float widthScale = LINE_WIDTH / LINE_EFFECT_WIDTH;
+            Vector3 scale(widthScale, widthScale, len / LINE_EFFECT_LENGTH);
+            absorbLineEffect[i].SetPosition(pos);
+            absorbLineEffect[i].SetRotation(rot);
+            absorbLineEffect[i].SetScale(scale);
+
+            if (!absorbLinePlaying[i])
+            {
+                absorbLineEffect[i].Play();
+                absorbLinePlaying[i] = true;
+            }
+            absorbLineEffect[i].Update();
+        }
+        //使わないラインは止める
+        else if (absorbLinePlaying[i])
+        {
+            absorbLineEffect[i].Stop();
+            absorbLinePlaying[i] = false;
+        }
+    }
+}
+//EMPパルスのエフェクトを出す(radius=広がる最大の半径)
+void UnitManager::PlayEmpEffect(const Vector3& pos, float radius)
+{
+    Vector3 p = pos;
+    p.y += EMP_EFFECT_HEIGHT;
+    //エフェクトの最大半径が、ゲームの半径に合うように拡大する
+    const float s = radius / EMP_EFFECT_RADIUS;
+    empEffect.SetPosition(p);
+    empEffect.SetScale(Vector3(s, s, s));
+    empEffect.Play();
+    empEffect.Update();
+    empFrame = 1;
+    empEffectPlaying = true;
+}
+//EMPパルスのエフェクトを止める
+void UnitManager::StopEmpEffect()
+{
+    if (!empEffectPlaying) { return; }
+    empEffect.Stop();
+    empEffectPlaying = false;
+}
+void UnitManager::InitFx()
+{
+    const char16_t* path[FX_COUNT] = {
+        u"Assets/modelData/effect/Muzzle_Ring.efkefc",
+        u"Assets/modelData/effect/Unit_Attack_Square.efkefc",
+        u"Assets/modelData/effect/Repair_Scan.efkefc",
+        u"Assets/modelData/effect/Summon_Instant.efkefc",
+        u"Assets/modelData/effect/Unit_Hit.efkefc",
+    };
+    for (int t = 0; t < FX_COUNT; t++)
+    {
+        EffectEngine::GetInstance()->ResistEffect(FX_FIRST_ID + t, path[t]);
+        for (int i = 0; i < FX_POOL; i++) { fxEffect[t][i].Init(FX_FIRST_ID + t); }
+    }
+    EffectEngine::GetInstance()->ResistEffect(
+        SHIELD_ID, u"Assets/modelData/effect/Boss_Shield_Hex.efkefc");
+    shieldEffect.Init(SHIELD_ID);
+}
+
+void UnitManager::PlayFx(FxType type, const Vector3& pos, const Quaternion& rot, float scale)
+{
+    //寿命(フレーム)
+    const int life[FX_COUNT] = { 36, 50, 70, 40, 45 };
+    const int t = (int)type;
+
+    //空いている枠。なければ残りが一番短いもの
+    int use = 0;
+    for (int i = 0; i < FX_POOL; i++)
+    {
+        if (fxLeft[t][i] <= 0) { use = i; break; }
+        if (fxLeft[t][i] < fxLeft[t][use]) { use = i; }
+    }
+    Effect& e = fxEffect[t][use];
+    if (fxLeft[t][use] > 0) { e.Stop(); }
+
+    e.SetPosition(pos);
+    e.SetRotation(rot);
+    e.SetScale(Vector3(scale, scale, scale));
+    e.Play();
+    e.Update();
+    fxLeft[t][use] = life[t];
+}
+
+void UnitManager::UpdateFx()
+{
+    for (int t = 0; t < FX_COUNT; t++)
+    {
+        for (int i = 0; i < FX_POOL; i++)
+        {
+            if (fxLeft[t][i] <= 0) { continue; }
+            fxEffect[t][i].Update();
+            if (--fxLeft[t][i] <= 0) { fxEffect[t][i].Stop(); }
+        }
+    }
+}
+
+void UnitManager::ShowShield(const Vector3& pos)
+{
+    shieldEffect.SetPosition(pos);
+    shieldEffect.SetScale(Vector3(SHIELD_SCALE, SHIELD_SCALE, SHIELD_SCALE));
+    if (!shieldPlaying)
+    {
+        shieldEffect.Play();
+        shieldPlaying = true;
+    }
+    shieldEffect.Update();
+}
+
+void UnitManager::HideShield()
+{
+    if (!shieldPlaying) { return; }
+    shieldEffect.Stop();
+    shieldPlaying = false;
+}
+
+void UnitManager::StopAllFx()
+{
+    for (int t = 0; t < FX_COUNT; t++)
+    {
+        for (int i = 0; i < FX_POOL; i++)
+        {
+            if (fxLeft[t][i] > 0) { fxEffect[t][i].Stop(); }
+            fxLeft[t][i] = 0;
+        }
+    }
+    HideShield();
+}
+
+//充電ライン(吸収ラインのエフェクトを使う)
+void UnitManager::AddChargeLine(const Vector3& from, const Vector3& to)
+{
+    const float height = 70.0f; //線の高さ
+    //吸収ライン側で足される高さを、先に引いておく
+    AddAbsorbLine(
+        from + Vector3(0.0f, height - LINE_EFFECT_HEIGHT, 0.0f),
+        to + Vector3(0.0f, height - ORB_TOP_HEIGHT, 0.0f));
 }

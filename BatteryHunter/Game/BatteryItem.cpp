@@ -2,11 +2,14 @@
 #include "BatteryItem.h"
 #include "Player.h"
 #include "UI.h"
+#include "sound/SoundSource.h"
+#include "sound/SoundEngine.h"
 
 //バッテリーを管理するクラス
 BatteryItem::BatteryItem() 
 {
 	modelRender.SetRaytracingWorld(false);
+	coreModelRender.SetRaytracingWorld(false);
 
 	player = FindGO<Player>("player");
 	ui = FindGO<UI>("ui");
@@ -16,15 +19,22 @@ BatteryItem::~BatteryItem()
 {
 
 }
+ModelRender& BatteryItem::CurrentModel()
+{
+	return (batteryType == BatteryType::core) ? coreModelRender : modelRender;
+}
+
 void BatteryItem::SetPosition(const Vector3& pos)
 {
 	position = pos;
 	modelRender.SetPosition(position);
+	coreModelRender.SetPosition(position);
 }
 void BatteryItem::SetRotation(const Quaternion& rot)
 {
 	rotation = rot;
 	modelRender.SetRotation(rotation);
+	coreModelRender.SetRotation(rotation);
 }
 void BatteryItem::Update()
 {
@@ -70,12 +80,17 @@ void BatteryItem::Update()
 				ui->CreateHealPopup(healed, player->GetPosition());
 			}
 		}
+		//取得音を鳴らす(ワンショット)。
+		SoundSource* getSound = NewGO<SoundSource>(0);
+		getSound->Init(32);
+		getSound->SetVolume(0.5f);
+		getSound->Play(false);
 		//非表示化
 		SetActive(false);
 		return;
 	}
 
-	modelRender.Update();
+	CurrentModel().Update();
 }
 void BatteryItem::SetActive(bool flag)
 {
@@ -84,22 +99,31 @@ void BatteryItem::SetActive(bool flag)
 	{
 		position = Vector3(0.0f, -10000.0f, 0.0f);
 		modelRender.SetPosition(position);
-		modelRender.Update();
+		coreModelRender.SetPosition(position);
+		//初期化済みのモデルだけ更新する
+		if (m_normalInited) { modelRender.Update(); }
+		if (m_coreInited) { coreModelRender.Update(); }
 	}
 }
 void BatteryItem::SetType(BatteryType type)
 {
 	batteryType = type;
-	//モデル設定
+	//モデルは種類ごとに最初の1回だけ読み込む
 	switch (batteryType)
 	{
 	case BatteryType::normal:
-		//通常バッテリー読み込み
-		modelRender.Init("Assets/modelData/Battery/normal_battery.tkm");
+		if (!m_normalInited)
+		{
+			modelRender.Init("Assets/modelData/Battery/normal_battery.tkm");
+			m_normalInited = true;
+		}
 		break;
 	case BatteryType::core:
-		//コアバッテリー読み込み
-		modelRender.Init("Assets/modelData/Battery/core_battery.tkm");
+		if (!m_coreInited)
+		{
+			coreModelRender.Init("Assets/modelData/Battery/core_battery.tkm");
+			m_coreInited = true;
+		}
 		break;
 	}
 }
@@ -109,5 +133,5 @@ void BatteryItem::Render(RenderContext& rc)
 	{
 		return;
 	}
-	modelRender.Draw(rc);
+	CurrentModel().Draw(rc);
 }

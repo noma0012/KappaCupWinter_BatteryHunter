@@ -13,6 +13,7 @@
 #include "nature/SkyCube.h"
 #include "graphics/RenderingEngine.h"
 #include "EscapePoint.h"
+#include "sound/SoundEngine.h"
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // 空(スカイキューブ)の設定
@@ -61,6 +62,25 @@ bool Game::Start()
 {
 	//空生成
 	InitSky();
+
+	//効果音を読み込む(29番以降)。
+	g_soundEngine->ResistWaveFileBank(29, "Assets/sound/audiostock_1307253.wav"); //ボスビーム溜め
+	g_soundEngine->ResistWaveFileBank(30, "Assets/sound/audiostock_192692.wav");  //ボスビーム
+	g_soundEngine->ResistWaveFileBank(31, "Assets/sound/audiostock_52515.wav");   //EMP
+	g_soundEngine->ResistWaveFileBank(32, "Assets/sound/audiostock_1706632.wav"); //緊急充電・バッテリー取得
+	g_soundEngine->ResistWaveFileBank(33, "Assets/sound/audiostock_1440210.wav"); //弾の切り替え
+	g_soundEngine->ResistWaveFileBank(34, "Assets/sound/audiostock_125583.wav");  //ジャンプ
+	g_soundEngine->ResistWaveFileBank(35, "Assets/sound/audiostock_813064.wav");  //ボス撃破
+
+	////ゲームのBGMを読み込む。
+	//g_soundEngine->ResistWaveFileBank(0, "Assets/sound/audiostock_1033012.wav");
+	////ゲームのBGMを再生する(ループ)。
+	//m_gameBGM = NewGO<SoundSource>(0);
+	//m_gameBGM->Init(0);
+	//m_gameBGM->Play(true);
+	////音は小さめにする(1.0が標準)。
+	//m_gameBGM->SetVolume(0.2);
+	//m_gameBGM->Play(true);
 
 	///━━━━━━━━━━━━━━━━━━━━━
 	/// ROM作成時の注意点
@@ -124,17 +144,30 @@ bool Game::Start()
 Game::Game() {
 
 }
-Game::~Game() {
-	DeleteGO(background_Ins);
-	DeleteGO(camera_Ins);
-	DeleteGO(player_Ins);
-	DeleteGO(ui_Ins);
-	DeleteGO(unitManager_Ins);
-	DeleteGO(generator_Ins);
-	DeleteGO(m_skyCube);
-	DeleteGO(bulletManager_Ins);
-	DeleteGO(batteryManager_Ins);
-	DeleteGO(escapePoint_Ins);
+Game::~Game()
+{
+    // Playerを参照するオブジェクトを先に削除
+    DeleteGO(batteryManager_Ins);
+    DeleteGO(escapePoint_Ins);
+
+    // その他の管理オブジェクト
+    DeleteGO(unitManager_Ins);
+    DeleteGO(bulletManager_Ins);
+    DeleteGO(generator_Ins);
+
+    // Playerを削除
+    DeleteGO(player_Ins);
+
+    // その他
+    DeleteGO(ui_Ins);
+    DeleteGO(camera_Ins);
+    DeleteGO(background_Ins);
+    DeleteGO(m_skyCube);
+	////BGMを削除
+	//if (m_gameBGM != nullptr) {
+	//	DeleteGO(m_gameBGM);
+	//	m_gameBGM = nullptr;
+	//}
 }
 void Game::Update()
 {

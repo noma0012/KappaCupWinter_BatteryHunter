@@ -5,6 +5,9 @@
 #include "UI.h"
 #include "Generator.h"
 #include "BatteryManager.h"
+#include "sound/SoundSource.h"
+#include "sound/SoundEngine.h"
+
 
 #pragma region コンストラクタ
 
@@ -15,7 +18,34 @@ Unit::Unit()
 
 Unit::~Unit()
 {
+	StopBeamSound();
+	StopChargeSound();
+}
+//ユニットの停止音を鳴らす
+static void PlayUnitStopSound()
+{
+	SoundSource* stopSound = NewGO<SoundSource>(0);
+	stopSound->Init(24);
+	//ユニットは数が多いので小さめにする(1.0が標準)。
+	stopSound->SetVolume(0.2f);
+	stopSound->Play(false);
+}
 
+//ユニットの起動音を鳴らす。
+static void PlayUnitStartSound()
+{
+	SoundSource* startSound = NewGO<SoundSource>(0);
+	startSound->Init(25);
+	startSound->SetVolume(0.2f);
+	startSound->Play(false);
+}
+//番号と音量を指定して、ワンショットで鳴らす。
+static void PlaySE(int number, float volume)
+{
+	SoundSource* se = NewGO<SoundSource>(0);
+	se->Init(number);
+	se->SetVolume(volume);
+	se->Play(false);
 }
 
 #pragma endregion
@@ -38,6 +68,12 @@ void Unit::SetUp(Type type,float x,float y,float z)
 
 	//性能設定
 	InitParameter();
+
+	//基本ユニットの攻撃音を読み込む。
+	if (type == Type::Basic)
+	{
+		g_soundEngine->ResistWaveFileBank(22, "Assets/sound/audiostock_1291202.wav");
+	}
 
 	//作業ユニットを待機登録
 	if (type == Type::Charger || type == Type::Repair)
@@ -177,6 +213,8 @@ void Unit::UpdateNormal()
 		battery = 0.0f;
 		//機能停止状態
 		status = Status::Stop;
+		if (IsBoss()) { PlaySE(35, 0.7f); }
+		else { PlayUnitStopSound(); }
 		//仕事依頼
 		unitManager->AddJob(JobType::StopUnit,this);
 		//担当解除
@@ -267,10 +305,12 @@ void Unit::UpdateBoss()
 		if (empCooldown <= 0.0f)
 		{
 			rotation.SetRotationYFromDirectionXZ(direction);
-			player->Damage(EMP_DAMAGE);
 			battery -= EMP_BATTERY_COST;
 			empCooldown = EMP_COOLDOWN;
 			pulseTimer = 0.0f;
+			empHit = false;
+			empReleased = false;
+			unitManager->PlayEmpEffect(position, param->searchRange);
 			attackGap = ATTACK_GAP;
 			break;
 		}
@@ -284,13 +324,21 @@ void Unit::UpdateBoss()
 			beamDir = Vector3(direction.x, 0.0f, direction.z);
 			if (beamDir.LengthSq() > 0.0001f) { beamDir.Normalize(); }
 			ApplyBeamEffect(true);
+			StopChargeSound();
+			m_chargeSound = NewGO<SoundSource>(0);
+			m_chargeSound->Init(29);
+			m_chargeSound->SetVolume(0.6f);
+			m_chargeSound->Play(true);
 		}
 		break;
 
 	case BossAction::BeamCharge:
-		beamTimer += dt;
+	{
+		//時間はエフェクトの進み具合に合わせる(FPSが落ちてもずれない)
+		const float t = unitManager->GetBeamEffectTime();
+
 		//固定前はプレイヤーを追う
-		if (beamTimer < BEAM_LOCK_TIME)
+		if (t < BEAM_LOCK_TIME)
 		{
 			beamDir = Vector3(direction.x, 0.0f, direction.z);
 			if (beamDir.LengthSq() > 0.0001f) { beamDir.Normalize(); }
@@ -299,17 +347,25 @@ void Unit::UpdateBoss()
 		//予告線(細く床に近い線)
 		ShowBeamVisual(20.0f, 4.0f, 5.0f);
 
-		if (beamTimer >= BEAM_CHARGE_TIME)
+		if (t >= BEAM_CHARGE_TIME)
 		{
 			bossAction = BossAction::BeamFire;
-			beamTimer = 0.0f;
 			beamHit = false;
 			battery -= BEAM_BATTERY_COST;
+			StopChargeSound();
+			StopBeamSound();
+			m_beamSound = NewGO<SoundSource>(0);
+			m_beamSound->Init(30);
+			m_beamSound->SetVolume(0.7f);
+			m_beamSound->Play(true);
 		}
-		break;
+	}
+	break;
 
 	case BossAction::BeamFire:
-		beamTimer += dt;
+	{
+		const float t = unitManager->GetBeamEffectTime();
+
 		//ビーム本体(太い)
 		ShowBeamVisual(BEAM_WIDTH, 60.0f, 60.0f);
 		if (!beamHit && IsBeamHit())
@@ -317,16 +373,17 @@ void Unit::UpdateBoss()
 			player->Damage(param->attackPower);
 			beamHit = true;
 		}
-		//照射終了
-		if (beamTimer >= BEAM_FIRE_TIME)
+		//照射終了(エフェクトの照射が終わる時間)
+		if (t >= BEAM_CHARGE_TIME + BEAM_FIRE_TIME)
 		{
 			beamCooldown = param->attackInterval;
 			attackGap = ATTACK_GAP;
 			bossAction = BossAction::Idle;
 			unitManager->HideBeam();
+			StopBeamSound();
 		}
-		break;
-
+	}
+	break;
 	case BossAction::Emergency:
 		UpdateEmergency();
 		break;
@@ -357,13 +414,15 @@ void Unit::StartEmergency()
 {
 	bossAction = BossAction::Emergency;
 	//TODO: 緊急充電のエフェクト
+	PlaySE(32, 0.6f);
+	if (unitManager != nullptr) { unitManager->PlayAbsorbOrb(position); }
 }
 
 //緊急充電更新
 void Unit::UpdateEmergency()
 {
 	if (unitManager == nullptr) { EndEmergency(); return; }
-
+	unitManager->UpdateAbsorbOrb(position);
 	const float dt = g_gameTime->GetFrameDeltaTime();
 	const float absorb = EMERGENCY_ABSORB * dt;
 	bool absorbed = false;
@@ -398,11 +457,12 @@ void Unit::UpdateEmergency()
 			other->battery = 0.0f;
 			other->frozen = false;
 			other->status = Status::Stop;
+			PlayUnitStopSound();
 			unitManager->AddJob(JobType::StopUnit, other);
 			unitManager->WorkerStopped(other);
 		}
 	}
-
+	
 	//ボスが規定量まで回復、または吸える相手がいない
 	if (battery >= param->battery * EMERGENCY_END_RATE || !absorbed)
 	{
@@ -416,6 +476,7 @@ void Unit::EndEmergency()
 {
 	if (unitManager != nullptr)
 	{
+		unitManager->StopAbsorbOrb();
 		for (auto other : unitManager->GetUnits())
 		{
 			other->frozen = false;
@@ -439,6 +500,8 @@ void Unit::ResetBossAction()
 	{
 		unitManager->StopBeamEffect();
 	}
+	StopBeamSound();
+	StopChargeSound();
 	bossAction = BossAction::Idle;
 }
 
@@ -461,24 +524,64 @@ void Unit::ShowBeamVisual(float width, float thickness, float y)
 {
 	ApplyBeamEffect(false);
 }
+bool Unit::IsShieldActive() const
+{
+	return IsBoss() &&
+		status != Status::Stop &&
+		generator != nullptr &&
+		generator->GetState() == GeneratorState::Running;
+}
 //ボスの見た目更新
 void Unit::UpdateBossEffect()
 {
 	if (unitManager == nullptr || param == nullptr) { return; }
 
-	//EMPパルス(リングが広がる)
+	//EMPパルス
 	if (pulseTimer >= 0.0f)
 	{
-		pulseTimer += g_gameTime->GetFrameDeltaTime();
-		float t = pulseTimer / PULSE_VISUAL_TIME;
-		if (t >= 1.0f)
+		//時間はエフェクトの進み具合に合わせる(FPSが落ちてもずれない)
+		const float t = unitManager->GetEmpEffectTime();
+
+		//溜めが終わって放出した瞬間に音
+		if (!empReleased && t >= EMP_RELEASE_TIME)
+		{
+			empReleased = true;
+			PlaySE(31, 0.6f);
+		}
+
+		//波の先端がプレイヤーに届いた瞬間にダメージ
+		if (!empHit && t >= EMP_RELEASE_TIME && player != nullptr)
+		{
+			//波の進み具合(0〜1)
+			float u = (t - EMP_RELEASE_TIME) / EMP_WAVE_TIME;
+			if (u > 1.0f) { u = 1.0f; }
+
+			//波の先端の半径
+			const float front = param->searchRange *
+				(EMP_WAVE_START_RATE + (1.0f - EMP_WAVE_START_RATE) * u);
+
+			Vector3 d = player->GetPosition() - position;
+			d.y = 0.0f;
+			const float dist = d.Length();
+
+			if (dist <= front)
+			{
+				empHit = true;
+				if (dist <= param->searchRange)
+				{
+					player->Damage(EMP_DAMAGE);
+				}
+			}
+			else if (u >= 1.0f)
+			{
+				empHit = true;
+			}
+		}
+
+		//エフェクトが終わったら、次の攻撃を許可
+		if (!unitManager->IsEmpEffectPlaying())
 		{
 			pulseTimer = -1.0f;
-			unitManager->HideRing(0);
-		}
-		else
-		{
-			unitManager->ShowRing(0, position, param->searchRange * t, 40.0f);
 		}
 	}
 
@@ -491,6 +594,9 @@ void Unit::UpdateBossEffect()
 	{
 		unitManager->HideRing(1);
 	}
+	//シールド(発電機が起動中の間)
+	if (IsShieldActive()) { unitManager->ShowShield(position); }
+	else { unitManager->HideShield(); }
 }
 //ビームエフェクトの位置・向き・大きさを反映
 void Unit::ApplyBeamEffect(bool isPlay)
@@ -511,6 +617,27 @@ void Unit::ApplyBeamEffect(bool isPlay)
 
 	if (isPlay) { unitManager->PlayBeamEffect(pos, rot, scale); }
 	else { unitManager->UpdateBeamEffect(pos, rot, scale); }
+}
+//ビーム音を止める
+void Unit::StopBeamSound()
+{
+	if (m_beamSound != nullptr)
+	{
+		//先に停止して、すぐ音を止める。
+		m_beamSound->Stop();
+		DeleteGO(m_beamSound);
+		m_beamSound = nullptr;
+	}
+}
+//溜め音を止める
+void Unit::StopChargeSound()
+{
+	if (m_chargeSound != nullptr)
+	{
+		m_chargeSound->Stop();
+		DeleteGO(m_chargeSound);
+		m_chargeSound = nullptr;
+	}
 }
 #pragma endregion
 
@@ -854,9 +981,23 @@ void Unit::Attack()
 	attackTimer = 0.0f;
 	//プレイヤーへダメージ
 	player->Damage(param->attackPower);
+	//攻撃エフェクト(ユニットの前面から)
+	if (unitManager != nullptr)
+	{
+		Vector3 front(direction.x, 0.0f, direction.z);
+		if (front.LengthSq() > 0.0001f) { front.Normalize(); }
+		Vector3 fxPos = position + front * 30.0f;
+		fxPos.y += 25.0f;
+		unitManager->PlayFx(FxType::UnitAttack, fxPos, rotation, 50.0f);
+	}
+	//攻撃音を鳴らす(ワンショット)。
+	SoundSource* attackSound = NewGO<SoundSource>(0);
+	attackSound->Init(22);
+	//音量(1.0が標準)。大きければ下げてください。
+	attackSound->SetVolume(0.3f);
+	attackSound->Play(false);
 	//攻撃時バッテリー消費
 	battery -= param->attackBatteryCost;
-
 }
 
 #pragma endregion
@@ -866,7 +1007,15 @@ void Unit::Attack()
 //ダメージ処理
 void Unit::TakeDamage(int damage)
 {
+	if (IsShieldActive()) { return; }
 	hp -= damage;
+
+	//ダメージ音を鳴らす(ワンショット)。
+	SoundSource* damageSound = NewGO<SoundSource>(0);
+	damageSound->Init(26);
+	damageSound->SetVolume(0.3f);
+	damageSound->Play(false);
+
 	if (hp <= 0)
 	{
 		hp = 0;
@@ -876,6 +1025,7 @@ void Unit::TakeDamage(int damage)
 
 		//自己修復状態へ
 		status = Status::SelfRepair;
+		PlayUnitStopSound();
 		
 		//仕事依頼
 		unitManager->
@@ -945,6 +1095,8 @@ void Unit::SelfRepair()
 	if (battery <= 0.0f) {
 		battery = 0.0f;
 		status = Status::Stop;
+		if (IsBoss()) { PlaySE(35, 0.7f); }
+		else { PlayUnitStopSound(); }
 		//仕事依頼
 		unitManager->AddJob(JobType::StopUnit, this);
 		//担当解除
@@ -956,6 +1108,7 @@ void Unit::SelfRepair()
 	{
 		hp = param->hp;
 		status = Status::Normal;
+		PlayUnitStartSound();
 		//自己修復ジョブ完了
 		unitManager->FinishJob(this, this);
 		//仕事解除
@@ -982,6 +1135,7 @@ void Unit::Stun(float time)
 //ドレイン: バッテリーを吸われる
 float Unit::DrainBattery(float amount)
 {
+	if (IsShieldActive()) { return 0.0f; }
 	if (battery <= 0.0f) { return 0.0f; }
 	float take = amount;
 	if (take > battery) { take = battery; }
@@ -1008,7 +1162,51 @@ void Unit::ResetJob()
 	target = nullptr;
 	currentJob = JobType::None;
 	repairTimer = 0.0f;
+	repairFxTimer = 0.0f;
 	if (status == Status::Repairing) { status = Status::Normal; }
+}
+void Unit::PlayHitEffect(const Vector3& bulletPos, const Vector3& bulletDir)
+{
+	if (unitManager == nullptr || IsShieldActive()) { return; }
+
+	Vector3 dir(bulletDir.x, 0.0f, bulletDir.z);
+	if (dir.LengthSq() <= 0.0001f) { return; }
+	dir.Normalize();
+
+	//見た目の表面までの距離
+	const float r = IsBoss() ? 150.0f : 38.0f;
+
+	//弾の通り道が、中心から左右にどれだけずれているか
+	Vector3 side(bulletPos.x - position.x, 0.0f, bulletPos.z - position.z);
+	const float along = side.x * dir.x + side.z * dir.z;
+	side.x -= dir.x * along;
+	side.z -= dir.z * along;
+	float s = side.Length();
+	if (s > r)
+	{
+		side.x *= r / s;
+		side.z *= r / s;
+		s = r;
+	}
+	const float back = sqrtf(r * r - s * s);
+
+	//高さは弾の高さ(ユニットからはみ出さない範囲)
+	const float low = position.y + (IsBoss() ? 30.0f : 15.0f);
+	const float high = position.y + (IsBoss() ? 90.0f : 45.0f);
+	float y = bulletPos.y;
+	if (y < low) { y = low; }
+	if (y > high) { y = high; }
+
+	Vector3 hitPos(
+		position.x + side.x - dir.x * back,
+		y,
+		position.z + side.z - dir.z * back);
+
+	//破片が撃った側へ向くようにする
+	Quaternion rot;
+	rot.SetRotationYFromDirectionXZ(Vector3(-dir.x, 0.0f, -dir.z));
+
+	unitManager->PlayFx(FxType::UnitHit, hitPos, rot, IsBoss() ? 14.0f : 8.0f);
 }
 #pragma endregion
 
@@ -1073,6 +1271,8 @@ void Unit::Charge()
 	}
 	//充電量
 	float chargeAmount = 10.0f * g_gameTime->GetFrameDeltaTime();
+	//充電ライン
+	unitManager->AddChargeLine(position, target->GetPosition());
 	//対象へ充電
 	target->battery += chargeAmount;
 	//自身の電力消費
@@ -1090,6 +1290,7 @@ void Unit::Charge()
 	//機能停止ユニットの再起動
 	if (target->GetStatus() == Status::Stop && target->battery >= 100.0f)
 	{
+		PlayUnitStartSound();
 		if (target->hp <= 0)
 		{
 			target->status = Status::SelfRepair;
@@ -1240,6 +1441,17 @@ void Unit::Repair()
 
 	repairTimer += g_gameTime->GetFrameDeltaTime();
 
+	//修理エフェクト(約70フレームごと)
+	repairFxTimer -= g_gameTime->GetFrameDeltaTime();
+	if (repairFxTimer <= 0.0f)
+	{
+		repairFxTimer = 70.0f / 60.0f;
+		//発電機の修理は、修理ユニット自身に出す
+		const Vector3 fxPos =
+			(currentJob == JobType::Generator) ? position : targetPos;
+		unitManager->PlayFx(FxType::Repair, fxPos, Quaternion(), 10.0f);
+	}
+
 	if (repairTimer < repairTime){ return; }
 
 	//--------------------------------------------------
@@ -1247,6 +1459,7 @@ void Unit::Repair()
 	//--------------------------------------------------
 
 	repairTimer = 0.0f;
+	repairFxTimer = 0.0f;
 
 	switch (currentJob)
 	{
@@ -1256,6 +1469,7 @@ void Unit::Repair()
 
 		target->status =
 			Status::Normal;
+		PlayUnitStartSound();
 
 		break;
 
@@ -1269,6 +1483,7 @@ void Unit::Repair()
 		}
 
 		target->status = Status::Normal;
+		PlayUnitStartSound();
 
 		break;
 

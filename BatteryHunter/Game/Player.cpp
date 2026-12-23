@@ -2,6 +2,8 @@
 #include "Player.h"
 #include "BulletManager.h"
 #include "UI.h"
+#include "sound/SoundEngine.h"
+#include "UnitManager.h"
 
 Player::Player()
 {
@@ -33,11 +35,28 @@ Player::Player()
 	m_isEscape = false;
 	m_isDead = false;
 
+	//浮遊音読み込み
+	g_soundEngine->ResistWaveFileBank(20, "Assets/sound/audiostock_568481.wav");
+	//発砲音読み込み
+	g_soundEngine->ResistWaveFileBank(21, "Assets/sound/audiostock_817776.wav");
+	//ダメージ音読み込む
+	g_soundEngine->ResistWaveFileBank(26, "Assets/sound/audiostock_1600248.wav");
+	//ループ再生する。
+	m_playerSound = NewGO<SoundSource>(0);
+	m_playerSound->Init(20);
+	//音は小さめにする(1.0が標準)。
+	m_playerSound->SetVolume(0.1);
+	m_playerSound->Play(true);
+
 	ui = FindGO<UI>("ui");
 }
 Player::~Player()
 {
-
+	//音を削除する(再生も止まる)。
+	if (m_playerSound != nullptr) {
+		DeleteGO(m_playerSound);
+		m_playerSound = nullptr;
+	}
 }
 //更新処理
 void Player::Update()
@@ -112,6 +131,11 @@ void Player::Move()
 		{
 			//ジャンプさせる。
 			moveSpeed.y = 240.0f;
+			//ジャンプ音を鳴らす(ワンショット)。
+			SoundSource* jumpSound = NewGO<SoundSource>(0);
+			jumpSound->Init(34);
+			jumpSound->SetVolume(0.4f);
+			jumpSound->Play(false);
 		}
 	}
 	//地面に付いていなかったら。
@@ -160,6 +184,11 @@ void Player::Damage(int value)
 {
 	//バッテリ消費
 	ConsumeBattery(value);
+	//ダメージ音を鳴らす(ワンショット)。
+	SoundSource* damageSound = NewGO<SoundSource>(0);
+	damageSound->Init(26);
+	damageSound->SetVolume(0.4f);
+	damageSound->Play(false);
 	//UIが無い
 	if (ui == nullptr) { return; };
 	//ダメージポップ位置
@@ -184,6 +213,11 @@ void Player::GetCoreBattery()
 void Player::NextBullet()
 {
 	m_bulletType = (BulletType)(((int)m_bulletType + 1) % (int)BulletType::Count);
+	//切り替え音を鳴らす(ワンショット)。
+	SoundSource* switchSound = NewGO<SoundSource>(0);
+	switchSound->Init(33);
+	switchSound->SetVolume(0.4f);
+	switchSound->Play(false);
 }
 //射撃
 void Player::Shoot()
@@ -222,9 +256,24 @@ void Player::Shoot()
 
 	bool fired = bulletManager->Fire(muzzlePos, shotDir, m_bulletType);
 	if (!fired) { return; }
-
+	//発射エフェクト(3種共通)
+	UnitManager* unitManager = FindGO<UnitManager>("unitManager");
+	if (unitManager != nullptr)
+	{
+		Quaternion fxRot;
+		fxRot.SetRotationYFromDirectionXZ(forward);
+		Vector3 fxPos = muzzlePos + forward * 30.0f;
+		unitManager->PlayFx(FxType::Muzzle, fxPos, fxRot, 10.0f);
+	}
 	//左右を入れ替える
 	m_isShotRight = !m_isShotRight;
+
+	//発砲音を鳴らす(ワンショット)。
+	SoundSource* shotSound = NewGO<SoundSource>(0);
+	shotSound->Init(21);
+	//音量(1.0が標準)。大きければ下げてください。
+	shotSound->SetVolume(0.3f);
+	shotSound->Play(false);
 
 	m_shotTimer = m_shotInterval;
 
